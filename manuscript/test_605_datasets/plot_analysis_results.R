@@ -41,7 +41,7 @@ plot_df <- file.path(
     )
   )
 
-axis_title <- "Number of gene sets with P-values < 0.05"
+axis_title <- "Gene sets with BH-adjusted P-values < 0.05"
 axis_limits <- c(0, 3000)
 axis_breaks <- seq(0, 3000, 1000)
 point_color <- "#fdbf6f" #"#ff7f00"
