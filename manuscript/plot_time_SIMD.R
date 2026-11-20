@@ -81,14 +81,14 @@ p <- ggplot(plot_df, aes(x = x_pos, y = elapsed_time, color = nSets)) +
     y = list(
       nthreads == "nthreads = 1" ~
         scale_y_continuous(
-          breaks = seq(0, 12, 4),
-          limits = c(0, 12),
+          breaks = seq(0, 10, 2),
+          limits = c(0, 10),
           expand = expansion(mult = c(4e-3, 0.05))
         ),
       TRUE ~
         scale_y_continuous(
-          breaks = seq(0, 4, 1),
-          limits = c(0, 4),
+          breaks = seq(0, 2, 0.5),
+          limits = c(0, 2),
           expand = expansion(mult = c(4e-3, 0.05))
         )
     )
@@ -104,7 +104,7 @@ p <- ggplot(plot_df, aes(x = x_pos, y = elapsed_time, color = nSets)) +
   ) +
   labs(
     x = "Maximum gene set size",
-    y = "Elapsed time (seconds)"
+    y = "Wall-clock time (seconds)"
   ) +
   theme_bw(
     base_family = "serif"

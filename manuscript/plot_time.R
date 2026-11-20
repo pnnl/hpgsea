@@ -51,6 +51,23 @@ plot_df %>%
     mean_time = mean(elapsed_time)
   ) %>%
   mutate(
+    nproc = sub(".* ", "p", nproc)
+  ) %>%
+  tidyr::pivot_wider(
+    names_from = nproc,
+    values_from = mean_time
+  ) %>%
+  mutate(
+    ratio = p1 / p0
+  ) %>%
+  arrange(method, ratio)
+
+plot_df %>%
+  summarise(
+    .by = c(method, maxSetSize, nSets, nproc),
+    mean_time = mean(elapsed_time)
+  ) %>%
+  mutate(
     nproc = sub(".* ", "", nproc)
   ) %>%
   tidyr::pivot_wider(
@@ -117,7 +134,7 @@ p <- ggplot(plot_df, aes(x = x_pos, y = elapsed_time, color = nSets)) +
   ) +
   labs(
     x = "Maximum gene set size",
-    y = "Elapsed time (seconds)"
+    y = "Wall-clock time (seconds)"
   ) +
   theme_bw(
     base_family = "serif"
