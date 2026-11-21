@@ -7,7 +7,7 @@
 #'
 #' @author Tyler Sagendorf
 #'
-#' @importFrom collapse any_duplicated radixorderv whichNA
+#' @importFrom collapse any_duplicated radixorder
 #'
 #' @noRd
 .prepare_stats <- function(stats) {
@@ -20,18 +20,14 @@
     stop("`stats` must be a numeric vector with unique names.", call. = FALSE)
   }
 
-  # Remove missing values
-  idx_not_NA <- whichNA(stats, invert = TRUE)
+  # Sort stats in increasing order such that the 1-based indices are the ranks
+  genes <- names(stats)
+  o <- radixorder(stats, genes, decreasing = FALSE, na.last = NA)
 
-  if (length(idx_not_NA) < 3L) {
+  if (length(o) < 3L) {
     stop("`stats` must have at least 3 nonmissing values.", call. = FALSE)
   }
 
-  genes <- fsubset(names(stats), idx_not_NA)
-  stats <- fsubset(stats, idx_not_NA)
-
-  # Sort genes lexicographically so results are consistent when there are ties
-  o <- radixorderv(genes)
   stats <- fsubset(stats, o)
   names(stats) <- fsubset(genes, o)
 
@@ -56,7 +52,8 @@
                              max_size = Inf,
                              sort = TRUE,
                              nthreads = 1L,
-                             n_genes) {
+                             n_genes,
+                             directional = FALSE) {
   if (
     !is.vector(alpha, mode = "numeric") ||
       length(alpha) != 1L ||
@@ -123,421 +120,147 @@
       call. = FALSE
     )
   }
+
+  if (
+    !is.vector(directional, mode = "logical") ||
+    length(directional) != 1L ||
+    is.na(directional)
+  ) {
+    stop("`directional` must be TRUE or FALSE", call. = FALSE)
+  }
 }
 
 
-#' @title Convert gene sets to a list of indices for `.calc_ES`
-#'
-#' @inheritParams hpgsea
-#'
-#' @returns A named list.
-#'
-#' @author Tyler Sagendorf
-#'
-#' @importFrom collapse allv anyv fmatch fsubset funique groupid vec vlengths
-#' @importFrom collapse vtypes whichNA whichv
-#'
-#' @noRd
-.gene_sets_to_indices <- function(stats,
-                                  gene_sets,
-                                  min_size = 2L) {
-  err <- "`gene_sets` must be a named list of character vectors."
-
-  if (!is.list(gene_sets)) {
-    stop(err, call. = FALSE)
-  }
-
-  if (is.null(names(gene_sets))) {
-    stop(err, call. = FALSE)
-  }
-
-  all_char <- allv(vtypes(gene_sets, use.names = FALSE), "character")
-
-  if (!all_char) {
-    stop(err, call. = FALSE)
-  }
-
-  # Pre-filter to remove gene sets that are too small. We can not remove gene
-  # sets that are too large without first restricting genes to names(stats).
-  set_sizes <- vlengths(gene_sets)
-
-  keep_sets <- whichv(set_sizes >= min_size, TRUE)
-
-  if (length(keep_sets) == 0L) {
-    stop("No gene sets with at least `min_size` elements.", call. = FALSE)
-  } else if (length(keep_sets) < length(gene_sets)) {
-    gene_sets <- gene_sets[keep_sets]
-    set_sizes <- fsubset(set_sizes, keep_sets)
-  }
-
-  genes <- vec(gene_sets)
-  unique_genes <- funique(genes)
-
-  # Determine if any genes have an expected direction of change
-  directional_sets <- anyv(grepl(";[ud]{1}", unique_genes, perl = TRUE), TRUE)
-
-  if (directional_sets) {
-    # Determine which genes are expected to be "down" and remove the direction
-    # of change from the gene names
-    gene_indices <- fmatch(genes, unique_genes)
-
-    direction_down <- fsubset(
-      .x = grepl(";d$", unique_genes, perl = TRUE),
-      subset = gene_indices
-    )
-
-    unique_genes <- sub(";[ud]{1}$", "", unique_genes)
-
-    genes <- fsubset(unique_genes, gene_indices)
-  }
-
-  # names(stats) is first because it was sorted lexicographically to deal with
-  # ties in stats
-  unique_genes <- intersect(names(stats), unique_genes)
-
-  if (length(unique_genes) == 0L) {
-    stop(
-      "No elements of `gene_sets` are present in names(stats).",
-      call. = FALSE
-    )
-  }
-
-  # Indices of the genes in each set
-  gene_indices <- fmatch(genes, unique_genes, nomatch = NA_integer_)
-
-  # Unique integers for each set
-  set_indices <- .C_rep_int(set_sizes, length(genes))
-
-  unique_sets <- names(gene_sets)
-
-  # Remove genes not in names(stats)
-  if (anyNA(gene_indices)) {
-    keep_genes <- whichNA(gene_indices, invert = TRUE)
-
-    gene_indices <- fsubset(gene_indices, keep_genes)
-    set_indices <- fsubset(set_indices, keep_genes)
-
-    unique_sets <- fsubset(unique_sets, funique(set_indices))
-
-    set_indices <- groupid(set_indices)
-    class(set_indices) <- "integer"
-
-    if (directional_sets) {
-      direction_down <- fsubset(direction_down, keep_genes)
-    }
-  }
-
-  n_sets <- length(unique_sets)
-
-  # Split index vectors by direction of change
-  if (directional_sets) {
-    idx_down <- whichv(direction_down, TRUE)
-
-    if (length(idx_down)) {
-      gene_indices_down <- fsubset(gene_indices, idx_down)
-      set_indices_down <- fsubset(set_indices, idx_down)
-
-      gene_indices <- fsubset(gene_indices, -idx_down)
-      set_indices <- fsubset(set_indices, -idx_down)
-    } else {
-      gene_indices_down <- set_indices_down <- integer(0L)
-    }
-  } else {
-    gene_indices_down <- set_indices_down <- NULL
-  }
-
-  out <- list(
-    "n_sets" = n_sets,
-    "unique_genes" = unique_genes,
-    "unique_sets" = unique_sets,
-    "gene_indices" = gene_indices,
-    "set_indices" = set_indices,
-    "directional_sets" = directional_sets,
-    "gene_indices_down" = gene_indices_down,
-    "set_indices_down" = set_indices_down
-  )
-
-  return(out)
-}
-
-
-#' @title Fast, specialized `rep.int`
-#'
-#' @description Equivalent to `rep.int(seq_along(times), times)`, but several
-#'   times faster when the output is large.
-#'
-#' @param times integer vector of group sizes.
-#' @param length integer; the length of the result. Equal to `sum(times)`.
-#'
-#' @returns Integer vector.
-#'
-#' @author Tyler Sagendorf
-#'
-#' @noRd
-.C_rep_int <- function(sizes, length) {
-  .Call("_C_rep_int", sizes, length)
-}
-
-
-#' @title Calculate group sizes
-#'
-#' @description Given a vector of integers from 1 to at most `n_groups`, count
-#'   the number of occurrences in each group. Like `table`, but the counts can
-#'   be 0.
-#'
-#' @param group_ids vector of integers from 1 to at most `n_groups`.
-#' @param n_groups integer; number of groups. At least `max(group_ids)`, but
-#'   this is not checked.
-#'
-#' @author Tyler Sagendorf
-#'
-#' @noRd
-.C_group_sizes <- function(group_ids, n_groups) {
-  .Call("_C_group_sizes", group_ids, n_groups)
-}
-
-
-#' @title Remove gene sets that are too small or too large
-#'
-#' @param gene_indices integer vector; indices of the genes in each set,
-#'   arranged in contiguous blocks by gene set.
-#' @param extreme_set_indices integer vector; indices of gene sets that are too
-#'   small or too large to test. Indices can range from 1 to `length(m)`.
-#' @param m integer vector; the number of genes in each set, where
-#'   `length(gene_indices) == sum(m)`.
-#'
-#' @returns The vector `gene_indices` with blocks of genes from the extreme gene
-#'   sets removed.
-#'
-#' @details This function is not called when all or no gene sets are extreme. If
-#'   all gene sets are extreme, an error will be thrown by `.calc_ES`.
-#'
-#'   The runtime of this function decreases as the number of extreme sets
-#'   increases.
-#'
-#' @author Tyler Sagendorf
-#'
-#' @noRd
-.C_remove_extreme_gene_sets <- function(gene_indices,
-                                        extreme_set_indices,
-                                        m) {
+.C_calc_ES <- function(gene_sets,
+                       background,
+                       y,
+                       min_size = 2L,
+                       max_size = length(background) - 1L,
+                       error_all_empty = TRUE,
+                       error_nomatch = TRUE) {
   .Call(
-    "_C_remove_extreme_gene_sets",
-    gene_indices,
-    extreme_set_indices,
-    m
+    "_C_calc_ES",
+    gene_sets,
+    background,
+    y,
+    min_size,
+    max_size,
+    error_all_empty,
+    error_nomatch
   )
 }
 
 
 #' @title Calculate Enrichment Scores
 #'
-#' @param y_prime numeric vector of absolute gene-level values raised to the
-#'   power of `alpha` for genes that are members of at least one gene set.
-#' @param r_prime numeric vector of the ranks of the gene-level values for genes
-#'   that are members of at least one gene set.
-#' @param sum_ranks numeric; the sum of all ranks.
-#' @param gene_indices integer vector; indices of the genes in all sets. Used to
-#'   index vectors `y_prime` and `r_prime`.
-#' @param m integer vector; the number of genes in each set. Used to select
-#'   elements of `gene_indices`.
-#' @param w integer vector; the number of genes that are not in each set.
-#' @inheritParams hpgsea
-#'
-#' @returns Numeric vector of enrichment scores with the same length as `m`. If
-#'   all elements of `y_prime` are 0 for a particular set, the ES for that set
-#'   will be `NA`. If any `m` are less than `min_size`, the correspond ES will
-#'   be 0.
-#'
 #' @author Tyler Sagendorf
 #'
-#' @noRd
-.C_calc_ES <- function(y_prime,
-                       r_prime,
-                       sum_ranks,
-                       gene_indices,
-                       m,
-                       w,
-                       min_size) {
-  .Call(
-    "_C_calc_ES",
-    y_prime,
-    r_prime,
-    sum_ranks,
-    gene_indices,
-    m,
-    w,
-    min_size
-  )
-}
-
-
-#' @title Calculate Enrichment Scores and Other Information
-#'
-#' @description Calculate enrichment scores and information needed for
-#'   permutation tests later on.
-#'
-#' @inheritParams hpgsea
-#' @param n_genes integer; total number of genes. The length of `stats`.
-#'
-#' @author Tyler Sagendorf
-#'
-#' @importFrom collapse fmatch fmax fsubset
-#' @importFrom data.table frank
+#' @importFrom collapse fsubset vlengths
 #'
 #' @noRd
-.calc_ES <- function(stats,
-                     alpha = 1,
-                     n_genes,
+.calc_ES <- function(y,
                      gene_sets,
+                     n_genes,
+                     sum_ranks,
                      min_size = 2L,
-                     max_size = Inf) {
-  max_size <- min(max_size, n_genes - 1L)
+                     max_size = n_genes - 1L,
+                     directional = FALSE) {
+  background <- names(y)
 
-  storage.mode(min_size) <- storage.mode(max_size) <- "integer"
+  if (directional) {
+    error_all_empty <- FALSE
+    error_nomatch <- FALSE
 
-  index_list <- .gene_sets_to_indices(
-    stats = stats,
-    gene_sets = gene_sets,
-    min_size = min_size
-  )
-
-  list2env(index_list, envir = environment())
-
-  # Number of genes in each set, or the number of genes expected to be
-  # up-regulated in each set
-  m <- .C_group_sizes(set_indices, n_sets)
-
-  if (directional_sets) {
-    # Number of genes expected to be down-regulated in each set
-    m_d <- .C_group_sizes(set_indices_down, n_sets)
-
-    extreme_set_indices <- which(
-      (m < min_size & m_d < min_size) | (m + m_d) > max_size
-    )
-  } else {
-    m_d <- NULL
-
-    extreme_set_indices <- which(
-      m < min_size | m > max_size
-    )
-  }
-
-  # Remove gene sets that are too small or too large
-  if (length(extreme_set_indices) == n_sets) {
-    stop(
-      "All sets in `gene_sets` have fewer than `min_size` ",
-      "or more than `max_size` genes in `stats`.",
-      call. = FALSE
-    )
-  } else if (length(extreme_set_indices)) {
-    unique_sets <- fsubset(unique_sets, -extreme_set_indices)
-
-    gene_indices <- .C_remove_extreme_gene_sets(
-      gene_indices = gene_indices,
-      extreme_set_indices = extreme_set_indices,
-      m = m
+    ES_list_down <- .C_calc_ES(
+      gene_sets = gene_sets,
+      background = paste0(background, ";d"),
+      y = y,
+      min_size = min_size,
+      max_size = max_size,
+      error_all_empty = error_all_empty,
+      error_nomatch = error_nomatch
     )
 
-    m <- fsubset(m, -extreme_set_indices)
+    ES_list_up <- .C_calc_ES(
+      gene_sets = gene_sets,
+      background = paste0(background, ";u"),
+      y = y,
+      min_size = min_size,
+      max_size = max_size,
+      error_all_empty = error_all_empty,
+      error_nomatch = error_nomatch
+    )
 
-    if (directional_sets) {
-      gene_indices_down <- .C_remove_extreme_gene_sets(
-        gene_indices = gene_indices_down,
-        extreme_set_indices = extreme_set_indices,
-        m = m_d
+    gene_set_names <- names(gene_sets)
+
+    set_sizes_down <- ES_list_down[[1L]]
+    set_sizes_up <- ES_list_up[[1L]]
+
+    keep <- which((set_sizes_down != 0L) | (set_sizes_up != 0L))
+
+    if (length(keep) == 0L) {
+      stop(
+        "directional = TRUE, but no elements of `gene_sets` match paste0(names(stats), \";d\") or paste0(names(stats), \";u\")."
       )
-
-      m_d <- fsubset(m_d, -extreme_set_indices)
     }
-  }
 
-  # The number of genes not in each set, or the number of genes that are not in
-  # the set and expected to be up-regulated
-  w <- n_genes - m
+    if (length(keep) < length(gene_sets)) {
+      gene_set_names <- fsubset(gene_set_names, keep)
 
-  if (directional_sets) {
-    # A smaller max_size will speed up the permutation tests
-    max_size <- fmax(m + m_d)
+      ES_list_down <- lapply(ES_list_down, function(x) fsubset(x, keep))
+      ES_list_up <- lapply(ES_list_up, function(x) fsubset(x, keep))
 
-    # The number of genes that are not in the set and expected to be
-    # down-regulated
-    w_d <- n_genes - m_d
+      set_sizes_down <- ES_list_down[[1L]]
+      set_sizes_up <- ES_list_up[[1L]]
+    }
+
+    set_sizes <- set_sizes_down + set_sizes_up
+
+    ES_down <- ES_list_down[[2L]]
+    ES_up <- ES_list_up[[2L]]
+    ES <- ES_up - ES_down
   } else {
-    max_size <- fmax(m)
+    ES_list <- .C_calc_ES(
+      gene_sets = gene_sets,
+      background = background,
+      y = y,
+      min_size = min_size,
+      max_size = max_size,
+      error_all_empty = TRUE,
+      error_nomatch = TRUE
+    )
 
-    w_d <- NULL
+    gene_set_names <- names(gene_sets)
+
+    set_sizes <- ES_list[[1L]]
+
+    keep <- which(set_sizes != 0L)
+
+    if (length(keep) < length(gene_sets)) {
+      gene_set_names <- fsubset(gene_set_names, keep)
+
+      ES_list <- lapply(ES_list, function(x) fsubset(x, keep))
+
+      set_sizes <- ES_list[[1L]]
+    }
+
+    ES <- ES_list[[2L]]
+
+    ES_up <- ES_down <- set_sizes_up <- set_sizes_down <- NULL
   }
 
-  # The sum of all ranks is the n-th triangular number
-  sum_ranks <- n_genes / 2 * (n_genes + 1)
-
-  y <- abs(stats)^alpha
-  r <- frank(stats, ties.method = "last")
-  storage.mode(r) <- "double"
-
-  # Subset to the genes that are elements of at least one gene set
-  genes_in_sets <- fmatch(unique_genes, names(y))
-  y_prime <- fsubset(y, genes_in_sets)
-  r_prime <- fsubset(r, genes_in_sets)
-
-  if (directional_sets) {
-    # Calculate enrichment scores separately for the up-regulated and
-    # down-regulated genes. Elements of m and m_d that are < min_size will be
-    # replaced with 0.
-    ES_u <- .C_calc_ES(
-      y_prime = y_prime,
-      r_prime = r_prime,
-      sum_ranks = sum_ranks,
-      gene_indices = gene_indices,
-      m = m,
-      w = w,
-      min_size = min_size
-    )
-
-    ES_d <- .C_calc_ES(
-      y_prime = y_prime,
-      r_prime = r_prime,
-      sum_ranks = sum_ranks,
-      gene_indices = gene_indices_down,
-      m = m_d,
-      w = w_d,
-      min_size = min_size
-    )
-
-    ES <- ES_u - ES_d
-  } else {
-    ES <- .C_calc_ES(
-      y_prime = y_prime,
-      r_prime = r_prime,
-      sum_ranks = sum_ranks,
-      gene_indices = gene_indices,
-      m = m,
-      w = w,
-      min_size = min_size
-    )
-
-    ES_u <- ES_d <- NULL
-  }
-
-  out <- list(
-    "y" = y,
-    "r" = r,
-    "min_size" = min_size,
-    "max_size" = max_size,
-    "sets" = unique_sets,
-    "sum_ranks" = sum_ranks,
-    "ES" = ES,
-    "ES_u" = ES_u,
-    "ES_d" = ES_d,
-    "m" = m,
-    "w" = w,
-    "m_d" = m_d,
-    "w_d" = w_d,
-    "directional_sets" = directional_sets
+  tab <- data.table(
+    set = gene_set_names,
+    set_size = set_sizes,
+    set_size_up = set_sizes_up,
+    set_size_down = set_sizes_down,
+    ES = ES,
+    ES_u = ES_up,
+    ES_d = ES_down,
+    stringsAsFactors = FALSE
   )
 
-  return(out)
+  return(tab)
 }
 
 
@@ -650,42 +373,35 @@
 #' @importFrom data.table data.table := setorderv
 #'
 #' @noRd
-.calc_ES_perm <- function(nperm = 1e6L,
-                          nthreads = 1L,
+.calc_ES_perm <- function(tab,
+                          y,
                           n_genes,
-                          ES_list) {
-  list2env(ES_list, envir = environment())
+                          sum_ranks,
+                          nperm = 1e6L,
+                          nthreads = 1L,
+                          directional = FALSE) {
+  tab[, row_order := seq_len(.N)]
 
-  tab <- data.table(
-    set = sets,
-    m = m,
-    m_d = m_d,
-    ES = ES,
-    ES_u = ES_u,
-    ES_d = ES_d,
-    row_order = seq_along(ES),
-    stringsAsFactors = FALSE
-  )
-
-  if (directional_sets) {
-    tab[, set_size := m + m_d]
-  } else {
-    tab[, set_size := m]
-  }
+  max_size <- max(tab[["set_size"]])
 
   # Sorting by set size and then ES allows for major optimizations
   setorderv(
     x = tab,
     cols = intersect(
-      c("m", "m_d", "ES", "row_order"),
+      c("set_size_up", "set_size_down", "set_size", "ES", "row_order"),
       colnames(tab)
     )
   )
 
   # Reordered
-  m <- tab[["m"]]
-  m_d <- tab[["m_d"]]
   ES <- tab[["ES"]]
+  if (directional) {
+    m <- tab[["set_size_up"]]
+    m_d <- tab[["set_size_down"]]
+  } else {
+    m <- tab[["set_size"]]
+    m_d <- NULL
+  }
 
   # The ES will be NA if the y for all genes in the set are 0
   idx_not_NA <- whichNA(ES, invert = TRUE)
@@ -696,7 +412,7 @@
     m <- fsubset(m, idx_not_NA)
     ES <- fsubset(ES, idx_not_NA)
 
-    if (directional_sets) {
+    if (directional) {
       m_d <- fsubset(m_d, idx_not_NA)
     }
   }
@@ -715,7 +431,7 @@
 
     list2env(x = size_list, envir = environment())
 
-    if (directional_sets) {
+    if (directional) {
       .Cpp_calc_ES_perm_dir(
         n_same_sign,
         n_as_extreme,
@@ -724,7 +440,6 @@
         ES,
         ES_end,
         y,
-        r,
         max_size,
         sum_ranks,
         unique_m_up,
@@ -744,7 +459,6 @@
         ES,
         ES_end,
         y,
-        r,
         max_size,
         sum_ranks,
         unique_m,

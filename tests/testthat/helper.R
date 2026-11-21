@@ -13,7 +13,7 @@ calculate_ES <- function(stats_mat, gene_set, alpha = 1) {
     value.name = "x"
   )
 
-  setorderv(x = dt, cols = c("sample", "x", "gene"), order = c(1L, -1L, 1L))
+  setorderv(x = dt, cols = c("sample", "x", "gene"), order = c(1L, -1L, -1L))
 
   dt[, `:=`(
     y = abs(x)^alpha,
@@ -86,17 +86,18 @@ gmt_file <- system.file(
 # this is to have more data to check in the tests.
 
 hpgsea_multicol <- function(stats_mat,
-                                 gene_sets,
-                                 alpha = 1,
-                                 nperm = 1000L,
-                                 min_size = 2L,
-                                 max_size = Inf,
-                                 sort = TRUE,
-                                 alternative = c(
-                                   "two.sided",
-                                   "less",
-                                   "greater"
-                                 )) {
+                            gene_sets,
+                            alpha = 1,
+                            nperm = 1000L,
+                            min_size = 2L,
+                            max_size = Inf,
+                            sort = TRUE,
+                            alternative = c(
+                              "two.sided",
+                              "less",
+                              "greater"
+                            ),
+                            directional = FALSE) {
   ls <- apply(stats_mat, 2L, function(stats_i) {
     hpgsea(
       stats = stats_i,
@@ -106,7 +107,8 @@ hpgsea_multicol <- function(stats_mat,
       min_size = min_size,
       max_size = max_size,
       sort = sort,
-      alternative = alternative
+      alternative = alternative,
+      directional = directional
     )
   })
 

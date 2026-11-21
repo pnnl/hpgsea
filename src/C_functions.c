@@ -1,180 +1,216 @@
 #define R_NO_REMAP
 #include <R.h>
 #include <Rinternals.h>
+#include <stdint.h>
+
+#define MIN(x, y) (x) > (y) ? (y) : (x)
+#define MAX(x, y) (x) > (y) ? (x) : (y)
+
+#undef SEXPPTR_RO
+#define SEXPPTR_RO(x) ((const SEXP *) DATAPTR_RO(x))
+
+#define HASH(key, n_bits) (3141592653U * (unsigned int) (key) >> (32 - (n_bits)))
+#define HASH_STRING(key, n_bits) HASH(((uintptr_t) (key) & 0xffffffff), n_bits)
+#define NO_MATCH -1
 
 
-SEXP _C_remove_extreme_gene_sets(const SEXP gene_indices,
-                                 const SEXP extreme_set_indices,
-                                 const SEXP m) {
-  const int n_genes = Rf_length(gene_indices);
-  const int n_sets = Rf_length(m);
-  const int n_extreme_sets = Rf_length(extreme_set_indices);
+SEXP _C_calc_ES(const SEXP gene_sets,
+                const SEXP background,
+                const SEXP y,
+                const SEXP Rmin_size,
+                const SEXP Rmax_size,
+                const SEXP error_all_empty,
+                const SEXP error_nomatch) {
+  const char *err = "`gene_sets` must be a named list of character vectors.";
 
-  const int *restrict pgene_indices = INTEGER(gene_indices);
-  const int *restrict pextreme_set_indices = INTEGER(extreme_set_indices);
-  const int *restrict pm = INTEGER(m);
-
-  int length_out = 0;
-
-  for (int j = 0; j < n_extreme_sets; ++j) {
-    length_out += pm[pextreme_set_indices[j] - 1];
+  if (TYPEOF(gene_sets) != VECSXP) {
+    Rf_errorcall(R_NilValue, "%s", err);
   }
 
-  length_out = n_genes - length_out;
+  SEXP names = Rf_getAttrib(gene_sets, R_NamesSymbol);
 
-  SEXP out = PROTECT(Rf_allocVector(INTSXP, length_out));
-  int *restrict pout = INTEGER(out);
+  if (names == R_NilValue) {
+    Rf_errorcall(R_NilValue, "%s", err);
+  }
 
-  int start = 0;
-  int end = 0;
-  int j = 0;
-  int shift_backward = 0;
+  const int n_gene_sets = Rf_length(gene_sets);
+  int max_size = 0;
 
-  for (int i = 0; i < n_sets && j < n_extreme_sets; ++i) {
-    start = end;
-    end = start + pm[i];
+  for (int j = 0; j < n_gene_sets; ++j) {
+    SEXP s = VECTOR_ELT(gene_sets, j);
 
-    if (i != (pextreme_set_indices[j] - 1)) {
-      for (int k = start; k < end; ++k) {
-        pout[k - shift_backward] = pgene_indices[k];
-      }
-    } else {
-      shift_backward += pm[i];
-      ++j;
+    if (TYPEOF(s) != STRSXP) {
+      Rf_errorcall(R_NilValue, "%s", err);
     }
+
+    max_size = MAX(max_size, Rf_length(s));
   }
 
-  for (int k = end; k < n_genes; ++k) {
-    pout[k - shift_backward] = pgene_indices[k];
-  }
-
-  UNPROTECT(1);
-
-  return out;
-}
-
-
-// Calculate enrichment scores for all gene sets
-SEXP _C_calc_ES(const SEXP y_prime,
-                const SEXP r_prime,
-                const SEXP Rsum_ranks,
-                const SEXP gene_indices,
-                SEXP m,
-                const SEXP w,
-                const SEXP Rmin_size) {
-  const int n_sets = Rf_length(m);
-
-  SEXP ES = PROTECT(Rf_allocVector(REALSXP, n_sets));
-  double *restrict pES = REAL(ES);
-  memset(pES, 0, n_sets * sizeof(double));
-
-  // This only happens with directional gene sets when the genes from all sets
-  // are only up-regulated or only down-regulated.
-  if ((int)Rf_length(gene_indices) == 0) {
-    UNPROTECT(1);
-
-    return ES;
-  }
-
-  const double *restrict py_prime = REAL(y_prime);
-  const double *restrict pr_prime = REAL(r_prime);
-  const int *restrict pgene_indices = INTEGER(gene_indices);
-  int *restrict pm = INTEGER(m);
-  const int *restrict pw = INTEGER(w);
-
-  const double sum_ranks = REAL(Rsum_ranks)[0];
   const int min_size = INTEGER(Rmin_size)[0];
+  max_size = MIN(max_size, INTEGER(Rmax_size)[0]);
 
-  int start = 0;
-  int end = 0;
+  if (max_size < min_size) {
+    Rf_errorcall(
+      R_NilValue,
+      "All vectors in `gene_sets` contain fewer than `min_size` elements."
+    );
+  }
 
-  for (int j = 0; j < n_sets; ++j) {
-    // Window of indices for genes in the j-th set
-    start = end;
-    end = start + pm[j];
+  const int n_background = Rf_length(background);
+  const SEXP *pbackground = SEXPPTR_RO(background);
 
-    // This only happens with directional gene sets when fewer than min_size
-    // genes are up or down.
-    if (pm[j] < min_size) {
-      pm[j] = 0;
+  // Build the hash table
+  const size_t n_background_2 = 2U * (size_t) n_background;
+  unsigned int n_bits = 8;
+  size_t hash_size = 256;
 
+  while (hash_size < n_background_2) {
+    hash_size *= 2U;
+    ++n_bits;
+  }
+
+  int *restrict hashtable = (int *) R_Calloc(hash_size, int);
+  size_t hash_id = 0;
+
+  for (int i = 0; i < hash_size; ++i) {
+    hashtable[i] = NO_MATCH;
+  }
+
+  // Vector to store indices for matches
+  int *matches = (int *) R_Calloc(max_size, int);
+
+  // Fill hash table with 0-based indices of `background`
+  for (int i = 0; i < n_background; ++i) {
+    hash_id = HASH_STRING(pbackground[i], n_bits);
+
+    // Linear probing. Assume `background` does not contain duplicates
+    while (hashtable[hash_id] != NO_MATCH) {
+      hash_id = (hash_id + 1) >= hash_size ? 0 : (hash_id + 1);
+    }
+
+    hashtable[hash_id] = i;
+  }
+
+  SEXP ES = PROTECT(Rf_allocVector(REALSXP, n_gene_sets));
+  double *pES = REAL(ES);
+  memset(pES, 0, sizeof(double) * n_gene_sets);
+
+  SEXP set_sizes = PROTECT(Rf_allocVector(INTSXP, n_gene_sets));
+  int *pset_sizes = INTEGER(set_sizes);
+  memset(pset_sizes, 0, sizeof(int) * n_gene_sets);
+
+  double *py = REAL(y);
+  const int n_genes = Rf_length(y);
+  const double sum_ranks = (double) (n_genes * (n_genes + 1)) / 2;
+
+  // Indicator vector for duplicate matches
+  int *restrict duped = (int *) R_Calloc(n_background, int);
+
+  int n_nomatch = 0;
+  int n_empty = 0;
+  int warn_duped = 0;
+
+  for (int j = 0; j < n_gene_sets; ++j) {
+    memset(duped, 0, sizeof(int) * n_background);
+
+    SEXP s = VECTOR_ELT(gene_sets, j);
+    const SEXP *ps = SEXPPTR_RO(s);
+    const int ns = Rf_length(s);
+
+    int set_size = 0;
+
+    // Hash table lookup
+    for (int i = 0; i < ns; ++i) {
+      const SEXP gene = ps[i];
+
+      if (gene == NA_STRING) {
+        continue;
+      }
+
+      hash_id = HASH_STRING(gene, n_bits);
+      int match_id = hashtable[hash_id];
+
+      while (match_id != NO_MATCH) {
+        if (pbackground[match_id] == gene) {
+          if (duped[match_id] == 0) { // not already matched
+            matches[set_size++] = match_id;
+          } else {
+            warn_duped = 1;
+          }
+
+          duped[match_id] = 1;
+
+          break;
+        }
+
+        hash_id = (hash_id + 1) >= hash_size ? 0 : (hash_id + 1);
+        match_id = hashtable[hash_id];
+      }
+    }
+
+    n_nomatch += set_size == 0;
+
+    if ((set_size < min_size) | (set_size > max_size)) {
+      ++n_empty;
       continue;
     }
 
-    double sum_r = 0.0;
+    pset_sizes[j] = set_size;
+
+    double delta_ranks = -sum_ranks;
     double sum_y = 0.0;
     double sum_ry = 0.0;
 
-    for (int k = start; k < end; ++k) {
-      // Subtract 1 to convert from 1-based to 0-based index
-      const int idx = pgene_indices[k] - 1;
-      const double r_k = pr_prime[idx];
-      const double y_k = py_prime[idx];
+    for (int i = 0; i < set_size; ++i) {
+      const int idx = matches[i];
+      const double y_i = py[idx];
+      const double r_i = (double) (idx + 1);
 
-      sum_r += r_k;
-      sum_y += y_k;
-      sum_ry += r_k * y_k;
+      delta_ranks += r_i;
+      sum_y += y_i;
+      sum_ry += r_i * y_i;
     }
 
-    // sum_y is 0 if all values for genes in the set are 0
     pES[j] = (sum_y == 0.0) ? NA_REAL :
-      sum_ry / sum_y + (sum_r - sum_ranks) / (double)pw[j];
+      (sum_ry / sum_y) + (delta_ranks / (double) (n_genes - set_size));
   }
 
-  UNPROTECT(1);
+  R_Free(hashtable);
+  R_Free(duped);
+  R_Free(matches);
 
-  return ES;
-}
+  // If none of the sets had any matches, nothing further can be done
+  if ((n_nomatch == n_gene_sets) & (INTEGER(error_nomatch)[0])) {
+    UNPROTECT(2);
 
-
-// Similar to table(), but allows counts to be zero
-// group_ids is the output of _C_rep_int()
-SEXP _C_group_sizes(const SEXP group_ids,
-                    const SEXP n_groups) {
-  const int *restrict pgroup_ids = INTEGER(group_ids);
-
-  const int N = Rf_length(group_ids);
-  const int NGRP = INTEGER(n_groups)[0];
-
-  SEXP group_sizes = PROTECT(Rf_allocVector(INTSXP, NGRP));
-  int *restrict pgroup_sizes = INTEGER(group_sizes);
-  memset(pgroup_sizes, 0, NGRP * sizeof(int));
-
-  for (int i = 0; i < N; ++i) {
-    const int g = pgroup_ids[i] - 1;
-    ++pgroup_sizes[g];
+    Rf_errorcall(
+      R_NilValue,
+      "No elements of `gene_sets` matched `names(stats)`."
+    );
   }
 
-  UNPROTECT(1);
+  if ((n_empty == n_gene_sets) & (INTEGER(error_all_empty)[0] == 1)) {
+    UNPROTECT(2);
 
-  return group_sizes;
-}
-
-
-// Faster rep.int(seq_along(times), times)
-SEXP _C_rep_int(SEXP times, SEXP Rlength_out) {
-  const int *restrict ptimes = INTEGER(times);
-  const int n_times = Rf_length(times);
-  const int length_out = INTEGER(Rlength_out)[0]; // sum(times)
-
-  SEXP out = PROTECT(Rf_allocVector(INTSXP, length_out));
-  int *restrict pout = INTEGER(out);
-
-  int start = 0;
-  int end = 0;
-
-  for (int i = 0; i < n_times; ++i) {
-    start = end;
-    end = start + ptimes[i];
-
-    const int val = i + 1;
-
-    for (int j = start; j < end; ++j) {
-      pout[j] = val;
-    }
+    Rf_errorcall(
+      R_NilValue,
+      "All sets in `gene_sets` have fewer than `min_size` or more than `max_size` genes in `names(stats)`."
+    );
   }
 
-  UNPROTECT(1);
+  if (warn_duped) {
+    Rf_warningcall_immediate(
+      R_NilValue,
+      "One or more vectors in `gene_sets` contained duplicate elements that were removed."
+    );
+  }
+
+  SEXP out = PROTECT(Rf_allocVector(VECSXP, 2));
+
+  SET_VECTOR_ELT(out, 0, set_sizes);
+  SET_VECTOR_ELT(out, 1, ES);
+
+  UNPROTECT(3);
 
   return out;
 }

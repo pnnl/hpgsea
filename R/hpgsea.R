@@ -27,6 +27,8 @@
 #' @param nthreads integer; the number of threads to use for the permutation
 #'   tests. If \code{nthreads = 0L}, it will be treated as
 #'   \code{parallel::detectCores() - 2L}.
+#' @param directional logical; whether \code{gene_sets} is a list of directional
+#'   sets.
 #'
 #' @returns A \code{data.frame} with the following columns:
 #'
@@ -115,7 +117,8 @@ hpgsea <- function(stats,
                    max_size = Inf,
                    sort = TRUE,
                    alternative = c("two.sided", "less", "greater"),
-                   nthreads = 1L) {
+                   nthreads = 1L,
+                   directional = FALSE) {
   alternative <- match.arg(
     arg = alternative,
     choices = c("two.sided", "less", "greater")
@@ -131,23 +134,32 @@ hpgsea <- function(stats,
     max_size = max_size,
     sort = sort,
     nthreads = nthreads,
-    n_genes = n_genes
+    n_genes = n_genes,
+    directional = directional
   )
 
-  ES_list <- .calc_ES(
-    stats = stats,
-    alpha = alpha,
-    n_genes = n_genes,
+  y <- abs(stats) ^ alpha
+  sum_ranks <- n_genes / 2 * (n_genes + 1)
+  max_size <- min(max_size, n_genes - 1L)
+
+  tab <- .calc_ES(
     gene_sets = gene_sets,
-    min_size = min_size,
-    max_size = max_size
+    y = y,
+    n_genes = n_genes,
+    sum_ranks = sum_ranks,
+    min_size = as.integer(min_size),
+    max_size = as.integer(max_size),
+    directional = directional
   )
 
   tab <- .calc_ES_perm(
+    tab = tab,
+    y = y,
+    n_genes = n_genes,
+    sum_ranks = sum_ranks,
     nperm = nperm,
     nthreads = as.integer(nthreads),
-    n_genes = n_genes,
-    ES_list = ES_list
+    directional = directional
   )
 
   tab <- .calc_pvals(

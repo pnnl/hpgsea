@@ -5,6 +5,7 @@
 - Renamed the `X` parameter of `hpgsea` to `stats`. Parameter `stats` accepts a named numeric vector, rather than a numeric matrix with dimension names. This also led to the removal of the `adjust.globally` parameter.
 - Removed the `batch.size` parameter from `hpgsea`.
 - Removed the `seed` parameter from `hpgsea`. The seed is now managed externally by the user with `set.seed()`.
+- Added the `directional` parameter to `hpgsea`, which is `FALSE` by default. Users must specify whether `gene_sets` is a list of directional gene sets. This is no longer determined automatically, since the code that did so was difficult to understand and maintain.
 
 ## ENHANCEMENTS
 - Greatly reduced runtime of permutation tests, especially when testing directional gene sets.

@@ -59,7 +59,8 @@ time_hpgsea <- lapply(seq_len(3L), function(j) { # 3 replicates
       gene_sets = sets,
       alpha = alpha,
       nperm = row_i[["nperm"]],
-      min_size = min_size
+      min_size = min_size,
+      directional = TRUE
     )
 
     toc <- Sys.time()

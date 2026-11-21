@@ -26,12 +26,6 @@
 
 dqrng::rng64_t global_rng = dqrng::generator();
 
-// Gene-level values
-typedef struct {
-  float r;
-  float y;
-} GeneData;
-
 // For a given set size, defines the index of the first ES, the index of the
 // first positive ES, and the index of the last ES + 1.
 typedef struct {
@@ -178,7 +172,7 @@ inline void calc_ES_perm_internal(dqrng::random_64bit_generator &rng,
                                   const int n_genes,
                                   const int n_sizes,
                                   const int block_size,
-                                  const GeneData *pgene_data,
+                                  const float *py,
                                   const int max_size,
                                   const float sum_ranks,
                                   const int *punique_m,
@@ -200,10 +194,13 @@ inline void calc_ES_perm_internal(dqrng::random_64bit_generator &rng,
       const int end = punique_m[s];
 
       while (start < end) {
-        const GeneData gene = pgene_data[prandom_indices[start++]];
-        delta_ranks += gene.r;
-        sum_y += gene.y;
-        sum_ry += gene.r * gene.y;
+        const int random_index = prandom_indices[start++];
+        const float y_i = py[random_index];
+        const float r_i = (float) (random_index + 1);
+
+        delta_ranks += r_i;
+        sum_y += y_i;
+        sum_ry += r_i * y_i;
       }
 
       pES_perm_vec[perm_idx] = (sum_ry / sum_y) + delta_ranks * pinv_w[s];
@@ -508,7 +505,6 @@ void calc_ES_perm(SEXP n_same_sign,
                   const SEXP ES_dbl,
                   const SEXP ES_end,
                   const SEXP y_dbl,
-                  const SEXP r_dbl,
                   const int max_size,
                   const SEXP Rsum_ranks,
                   const SEXP unique_m,
@@ -524,7 +520,6 @@ void calc_ES_perm(SEXP n_same_sign,
   const double *pES_dbl = REAL(ES_dbl);
   const int *pES_end = INTEGER(ES_end);
   const double *py_dbl = REAL(y_dbl);
-  const double *pr_dbl = REAL(r_dbl);
   const float sum_ranks = (float) REAL(Rsum_ranks)[0];
   const int *punique_m = INTEGER(unique_m);
   const int *punique_w = INTEGER(unique_w);
@@ -539,11 +534,10 @@ void calc_ES_perm(SEXP n_same_sign,
     pES[i] = (float) pES_dbl[i];
   }
 
-  std::vector<GeneData> gene_data(n_genes);
-  GeneData *pgene_data = &gene_data[0];
+  std::vector<float> y(n_genes);
+  float *py = &y[0];
   for (int i = 0; i < n_genes; ++i) {
-    pgene_data[i].r = (float) pr_dbl[i];
-    pgene_data[i].y = (float) py_dbl[i];
+    py[i] = (float) py_dbl[i];
   }
 
   std::vector<PermStats> perm_stats(n_sizes * nthreads);
@@ -606,7 +600,7 @@ void calc_ES_perm(SEXP n_same_sign,
           n_genes,
           n_sizes,
           BLOCK_SIZE,
-          pgene_data,
+          py,
           max_size,
           sum_ranks,
           punique_m,
@@ -650,7 +644,7 @@ void calc_ES_perm(SEXP n_same_sign,
         n_genes,
         n_sizes,
         BLOCK_SIZE,
-        pgene_data,
+        py,
         max_size,
         sum_ranks,
         punique_m,
@@ -685,7 +679,7 @@ void calc_ES_perm(SEXP n_same_sign,
         n_genes,
         n_sizes,
         partial_block_size,
-        pgene_data,
+        py,
         max_size,
         sum_ranks,
         punique_m,
@@ -714,7 +708,7 @@ void calc_ES_perm(SEXP n_same_sign,
         n_genes,
         n_sizes,
         BLOCK_SIZE,
-        pgene_data,
+        py,
         max_size,
         sum_ranks,
         punique_m,
@@ -762,7 +756,7 @@ inline void calc_ES_perm_dir_internal(dqrng::random_64bit_generator &rng,
                                       const int n_sizes_up,
                                       const int n_pairs,
                                       const int block_size,
-                                      const GeneData *pgene_data,
+                                      const float *py,
                                       const int max_size,
                                       const float sum_ranks,
                                       const int *punique_m_down,
@@ -791,10 +785,13 @@ inline void calc_ES_perm_dir_internal(dqrng::random_64bit_generator &rng,
       const bool empty_set = (start == end);
 
       while (start < end) {
-        const GeneData gene = pgene_data[prandom_indices[start++]];
-        delta_ranks += gene.r;
-        sum_y += gene.y;
-        sum_ry += gene.r * gene.y;
+        const int random_index = prandom_indices[start++];
+        const float y_i = py[random_index];
+        const float r_i = (float) (random_index + 1);
+
+        delta_ranks += r_i;
+        sum_y += y_i;
+        sum_ry += r_i * y_i;
       }
 
       pES_perm_up[perm_idx] = empty_set ? 0.0f :
@@ -816,10 +813,13 @@ inline void calc_ES_perm_dir_internal(dqrng::random_64bit_generator &rng,
       // end of random_indices to avoid selecting the same values that were used
       // for the up-regulated permutation ES.
       while (start > end) {
-        const GeneData gene = pgene_data[prandom_indices[start--]];
-        delta_ranks += gene.r;
-        sum_y += gene.y;
-        sum_ry += gene.r * gene.y;
+        const int random_index = prandom_indices[start--];
+        const float y_i = py[random_index];
+        const float r_i = (float) (random_index + 1);
+
+        delta_ranks += r_i;
+        sum_y += y_i;
+        sum_ry += r_i * y_i;
       }
 
       pES_perm_down[perm_idx] = empty_set ? 0.0f :
@@ -880,7 +880,6 @@ void calc_ES_perm_dir(SEXP n_same_sign,
                       const SEXP ES_dbl,
                       const SEXP ES_end,
                       const SEXP y_dbl,
-                      const SEXP r_dbl,
                       const int max_size,
                       const SEXP Rsum_ranks,
                       const SEXP unique_m_up,
@@ -900,7 +899,6 @@ void calc_ES_perm_dir(SEXP n_same_sign,
   const double *pES_dbl = REAL(ES_dbl);
   const int *pES_end = INTEGER(ES_end);
   const double *py_dbl = REAL(y_dbl);
-  const double *pr_dbl = REAL(r_dbl);
   const float sum_ranks = (float) REAL(Rsum_ranks)[0];
   int *punique_m_up = INTEGER(unique_m_up);
   int *punique_w_up = INTEGER(unique_w_up);
@@ -921,11 +919,10 @@ void calc_ES_perm_dir(SEXP n_same_sign,
     pES[i] = (float) pES_dbl[i];
   }
 
-  std::vector<GeneData> gene_data(n_genes);
-  GeneData *pgene_data = &gene_data[0];
+  std::vector<float> y(n_genes);
+  float *py = &y[0];
   for (int i = 0; i < n_genes; ++i) {
-    pgene_data[i].r = (float) pr_dbl[i];
-    pgene_data[i].y = (float) py_dbl[i];
+    py[i] = (float) py_dbl[i];
   }
 
   std::vector<PairMap> pair_map(n_pairs);
@@ -1017,7 +1014,7 @@ void calc_ES_perm_dir(SEXP n_same_sign,
           n_sizes_up,
           n_pairs,
           BLOCK_SIZE,
-          pgene_data,
+          py,
           max_size,
           sum_ranks,
           punique_m_down,
@@ -1070,7 +1067,7 @@ void calc_ES_perm_dir(SEXP n_same_sign,
         n_sizes_up,
         n_pairs,
         BLOCK_SIZE,
-        pgene_data,
+        py,
         max_size,
         sum_ranks,
         punique_m_down,
@@ -1112,7 +1109,7 @@ void calc_ES_perm_dir(SEXP n_same_sign,
         n_sizes_up,
         n_pairs,
         partial_block_size,
-        pgene_data,
+        py,
         max_size,
         sum_ranks,
         punique_m_down,
@@ -1148,7 +1145,7 @@ void calc_ES_perm_dir(SEXP n_same_sign,
         n_sizes_up,
         n_pairs,
         BLOCK_SIZE,
-        pgene_data,
+        py,
         max_size,
         sum_ranks,
         punique_m_down,

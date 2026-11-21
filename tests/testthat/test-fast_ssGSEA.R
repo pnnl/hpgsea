@@ -117,7 +117,6 @@ test_that("`min_size` is smaller than the number of nonmissing values", {
 
 
 test_that("extreme sets are removed", {
-  # Remove extreme sets, unless all sets will be removed
   res <- hpgsea_multicol(
     stats_mat = stats_mat,
     gene_sets = c(gene_sets, list("Set999" = rownames(stats_mat))),
@@ -143,7 +142,7 @@ test_that("extreme sets are removed", {
     object = err,
     expected = paste0(
       "All sets in `gene_sets` have fewer than `min_size` or ",
-      "more than `max_size` genes in `stats`."
+      "more than `max_size` genes in `names(stats)`."
     )
   )
 })
@@ -176,15 +175,16 @@ test_that("extreme directional sets are removed", {
         "Set2" = paste0(rownames(stats_mat)[1:2], ";d")
       ),
       nperm = 0L,
-      min_size = 3L
+      min_size = 3L,
+      directional = TRUE
     )
   )$message
 
   expect_identical(
     object = err,
     expected = paste0(
-      "All sets in `gene_sets` have fewer than `min_size` or ",
-      "more than `max_size` genes in `stats`."
+      "directional = TRUE, but no elements of `gene_sets` match ",
+      "paste0(names(stats), \";d\") or paste0(names(stats), \";u\")."
     )
   )
 })
@@ -238,7 +238,8 @@ test_that("The columns of the results have the correct type and position", {
   res <- hpgsea_multicol(
     stats_mat = stats_mat,
     gene_sets = gene_sets_dir,
-    nperm = 10L
+    nperm = 10L,
+    directional = TRUE
   )
 
   col_idx <- match(c("ES_u", "ES_d", "ES"), colnames(res))
@@ -360,7 +361,8 @@ test_that("the ES are correct for directional sets", {
     gene_sets = gene_sets_dir,
     alpha = 1,
     nperm = 1e4L,
-    sort = FALSE
+    sort = FALSE,
+    directional = TRUE
   )
 
   # Need to calculate ES in a piece-wise fashion for directional sets
@@ -449,7 +451,7 @@ test_that("the ES are correct for directional sets", {
   # permutation enrichment scores in Rcpp_calcESPermCore()
   expect_equal(
     signif(res1$NES[res1$set == "Set2"], digits = 5L),
-    c(-6.06160, -0.171710, 0.777000, 0.099863)
+    c(-6.05890, -0.16681, 0.76273, 0.10038)
   )
 
 
@@ -460,7 +462,8 @@ test_that("the ES are correct for directional sets", {
     gene_sets = gene_sets_dir,
     alpha = 0,
     nperm = 1e4L,
-    sort = FALSE
+    sort = FALSE,
+    directional = TRUE
   )
 
   # The "up" enrichment scores for Set2 should be 0, since no genes in the set
@@ -493,7 +496,7 @@ test_that("the ES are correct for directional sets", {
 
   expect_equal(
     signif(res1$NES[res1$set == "Set2"], digits = 5L),
-    c(-10.259000, 0.066071, 0.373870, -0.050820)
+    c(-10.22100, 0.0710660, 0.37446, -0.0436320)
   )
 })
 
@@ -506,7 +509,8 @@ test_that("genes in directional gene sets can be the same direction", {
     res1 <- hpgsea_multicol(
       stats_mat = stats_mat,
       gene_sets = list("set_down" = set_down),
-      nperm = 500L
+      nperm = 500L,
+      directional = TRUE
     )
   )
 
@@ -521,7 +525,8 @@ test_that("genes in directional gene sets can be the same direction", {
     res2 <- hpgsea_multicol(
       stats_mat = stats_mat,
       gene_sets = list("set_up" = set_up),
-      nperm = 500L
+      nperm = 500L,
+      directional = TRUE
     )
   )
 
@@ -549,7 +554,8 @@ test_that("ES_u or ES_d is 0 when there are fewer than min_size up- or down-regu
     gene_sets = gene_sets,
     nperm = 500L,
     min_size = 3L,
-    sort = FALSE
+    sort = FALSE,
+    directional = TRUE
   )
 
   expect_equal(

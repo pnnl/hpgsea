@@ -13,7 +13,8 @@ hpgsea(
   max_size = Inf,
   sort = TRUE,
   alternative = c("two.sided", "less", "greater"),
-  nthreads = 1L
+  nthreads = 1L,
+  directional = FALSE
 )
 }
 \arguments{
@@ -48,6 +49,9 @@ latter two will perform one-sided tests.}
 \item{nthreads}{integer; the number of threads to use for the permutation
 tests. If \code{nthreads = 0L}, it will be treated as
 \code{parallel::detectCores() - 2L}.}
+
+\item{directional}{logical; whether \code{gene_sets} is a list of directional
+sets.}
 }
 \value{
 A \code{data.frame} with the following columns:

@@ -122,7 +122,7 @@ system.time({
 ```
 
     ##    user  system elapsed 
-    ##   3.414   0.041   3.366
+    ##   3.301   0.001   3.247
 
 ``` r
 str(res)
@@ -130,13 +130,13 @@ str(res)
 
     ## 'data.frame':    20000 obs. of  8 variables:
     ##  $ set         : chr  "set15224" "set14650" "set9014" "set7155" ...
-    ##  $ set_size    : int  157 235 415 290 439 389 455 62 365 27 ...
-    ##  $ ES          : num  -1681 -1288 -952 -1116 909 ...
-    ##  $ NES         : num  -5.1 -4.8 -4.74 -4.64 4.43 ...
-    ##  $ n_same_sign : int  486612 483609 478220 482205 522295 520927 477438 491205 520406 494067 ...
-    ##  $ n_as_extreme: int  13 52 72 103 153 160 147 166 201 191 ...
-    ##  $ p_value     : num  2.88e-05 1.10e-04 1.53e-04 2.16e-04 2.95e-04 ...
-    ##  $ adj_p_value : num  0.575 0.749 0.749 0.749 0.749 ...
+    ##  $ set_size    : int  157 235 415 290 455 439 62 389 280 151 ...
+    ##  $ ES          : num  -1681 -1288 -952 -1116 -872 ...
+    ##  $ NES         : num  -5.09 -4.79 -4.72 -4.62 -4.54 ...
+    ##  $ n_same_sign : int  487295 484780 478775 482596 477565 521820 492061 520663 517285 512604 ...
+    ##  $ n_as_extreme: int  19 68 82 112 132 163 165 200 203 206 ...
+    ##  $ p_value     : num  0.000041 0.000142 0.000173 0.000234 0.000278 ...
+    ##  $ adj_p_value : num  0.751 0.751 0.751 0.751 0.751 ...
 
 ### Session Information
 
@@ -144,7 +144,7 @@ str(res)
 print(sessionInfo(), locale = FALSE, tzone = FALSE)
 ```
 
-    ## R version 4.6.1 (2026-06-24)
+    ## R version 4.6.2 (2026-10-29)
     ## Platform: x86_64-pc-linux-gnu
     ## Running under: Linux Mint 22.3
     ## 
@@ -156,14 +156,14 @@ print(sessionInfo(), locale = FALSE, tzone = FALSE)
     ## [1] stats     graphics  grDevices utils     datasets  methods   base     
     ## 
     ## other attached packages:
-    ## [1] hpgsea_0.1.0.9039
+    ## [1] hpgsea_0.1.0.9040
     ## 
     ## loaded via a namespace (and not attached):
-    ##  [1] digest_0.6.39       dqrng_0.4.1         collapse_2.1.8     
+    ##  [1] digest_0.6.39       dqrng_0.4.1         collapse_2.1.9     
     ##  [4] fastmap_1.2.0       xfun_0.60           BH_1.90.0-1        
-    ##  [7] parallel_4.6.1      knitr_1.52          htmltools_0.5.9    
+    ##  [7] parallel_4.6.2      knitr_1.52          htmltools_0.5.9    
     ## [10] rmarkdown_2.31      cli_3.6.6           data.table_1.18.6.1
-    ## [13] compiler_4.6.1      rstudioapi_0.19.0   tools_4.6.1        
+    ## [13] compiler_4.6.2      rstudioapi_0.19.0   tools_4.6.2        
     ## [16] evaluate_1.0.5      Rcpp_1.1.2          yaml_2.3.12        
     ## [19] otel_0.2.0          rlang_1.3.0
 
