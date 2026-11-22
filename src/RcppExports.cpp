@@ -57,14 +57,18 @@ BEGIN_RCPP
 END_RCPP
 }
 
-RcppExport SEXP _C_calc_ES(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+RcppExport SEXP _C_calc_ES(SEXP, SEXP);
+RcppExport SEXP _C_check_up_down_overlap(SEXP, SEXP, SEXP);
+RcppExport SEXP _C_gene_sets_to_indices(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 RcppExport SEXP _C_pair_szudzik(SEXP, SEXP);
 
 static const R_CallMethodDef CallEntries[] = {
     {"_hpgsea_calc_ES_perm", (DL_FUNC) &_hpgsea_calc_ES_perm, 12},
     {"_hpgsea_calc_ES_perm_dir", (DL_FUNC) &_hpgsea_calc_ES_perm_dir, 16},
-    {"_C_calc_ES",      (DL_FUNC) &_C_calc_ES,      7},
-    {"_C_pair_szudzik", (DL_FUNC) &_C_pair_szudzik, 2},
+    {"_C_calc_ES",               (DL_FUNC) &_C_calc_ES,               2},
+    {"_C_check_up_down_overlap", (DL_FUNC) &_C_check_up_down_overlap, 3},
+    {"_C_gene_sets_to_indices",  (DL_FUNC) &_C_gene_sets_to_indices,  6},
+    {"_C_pair_szudzik",          (DL_FUNC) &_C_pair_szudzik,          2},
     {NULL, NULL, 0}
 };
 

@@ -140,13 +140,11 @@ hpgsea <- function(stats,
 
   y <- abs(stats) ^ alpha
   sum_ranks <- n_genes / 2 * (n_genes + 1)
-  max_size <- min(max_size, n_genes - 1L)
+  max_size <- as.integer(min(max_size, n_genes - 1L))
 
   tab <- .calc_ES(
     gene_sets = gene_sets,
     y = y,
-    n_genes = n_genes,
-    sum_ranks = sum_ranks,
     min_size = as.integer(min_size),
     max_size = as.integer(max_size),
     directional = directional

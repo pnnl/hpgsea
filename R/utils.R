@@ -131,22 +131,49 @@
 }
 
 
-.C_calc_ES <- function(gene_sets,
-                       background,
-                       y,
-                       min_size = 2L,
-                       max_size = length(background) - 1L,
-                       error_all_empty = TRUE,
-                       error_nomatch = TRUE) {
+.C_gene_sets_to_indices <- function(gene_sets,
+                                    background,
+                                    min_size = 2L,
+                                    max_size = length(background) - 1L,
+                                    error_all_empty = TRUE,
+                                    error_nomatch = TRUE) {
   .Call(
-    "_C_calc_ES",
+    "_C_gene_sets_to_indices",
     gene_sets,
     background,
-    y,
     min_size,
     max_size,
     error_all_empty,
     error_nomatch
+  )
+}
+
+
+.C_check_up_down_overlap <- function(gene_indices_down,
+                                     gene_indices_up,
+                                     n_genes) {
+  any_duped <- .Call(
+    "_C_check_up_down_overlap",
+    gene_indices_down,
+    gene_indices_up,
+    n_genes
+  )
+
+  if (any_duped) {
+    stop(
+      "At least one gene set has one or more genes that are both up (suffix \";u\") and down (suffix \";d\").",
+      call. = FALSE
+    )
+  }
+}
+
+
+.C_calc_ES <- function(gene_indices,
+                       y) {
+  .Call(
+    "_C_calc_ES",
+    gene_indices,
+    y
   )
 }
 
@@ -160,10 +187,8 @@
 #' @noRd
 .calc_ES <- function(y,
                      gene_sets,
-                     n_genes,
-                     sum_ranks,
                      min_size = 2L,
-                     max_size = n_genes - 1L,
+                     max_size = length(y) - 1L,
                      directional = FALSE) {
   background <- names(y)
 
@@ -171,30 +196,35 @@
     error_all_empty <- FALSE
     error_nomatch <- FALSE
 
-    ES_list_down <- .C_calc_ES(
+    gene_indices_down <- .C_gene_sets_to_indices(
       gene_sets = gene_sets,
       background = paste0(background, ";d"),
-      y = y,
       min_size = min_size,
       max_size = max_size,
       error_all_empty = error_all_empty,
       error_nomatch = error_nomatch
     )
 
-    ES_list_up <- .C_calc_ES(
+    gene_indices_up <- .C_gene_sets_to_indices(
       gene_sets = gene_sets,
       background = paste0(background, ";u"),
-      y = y,
       min_size = min_size,
       max_size = max_size,
       error_all_empty = error_all_empty,
       error_nomatch = error_nomatch
+    )
+
+    # Genes cannot be both up-regulated and down-regulated in the same set
+    .C_check_up_down_overlap(
+      gene_indices_down = gene_indices_down,
+      gene_indices_up = gene_indices_up,
+      n_genes = length(background)
     )
 
     gene_set_names <- names(gene_sets)
 
-    set_sizes_down <- ES_list_down[[1L]]
-    set_sizes_up <- ES_list_up[[1L]]
+    set_sizes_down <- vlengths(gene_indices_down, use.names = FALSE)
+    set_sizes_up <- vlengths(gene_indices_up, use.names = FALSE)
 
     keep <- which((set_sizes_down != 0L) | (set_sizes_up != 0L))
 
@@ -207,23 +237,30 @@
     if (length(keep) < length(gene_sets)) {
       gene_set_names <- fsubset(gene_set_names, keep)
 
-      ES_list_down <- lapply(ES_list_down, function(x) fsubset(x, keep))
-      ES_list_up <- lapply(ES_list_up, function(x) fsubset(x, keep))
+      gene_indices_down <- fsubset(gene_indices_down, keep)
+      gene_indices_up <- fsubset(gene_indices_up, keep)
 
-      set_sizes_down <- ES_list_down[[1L]]
-      set_sizes_up <- ES_list_up[[1L]]
+      set_sizes_down <- fsubset(set_sizes_down, keep)
+      set_sizes_up <- fsubset(set_sizes_up, keep)
     }
 
     set_sizes <- set_sizes_down + set_sizes_up
 
-    ES_down <- ES_list_down[[2L]]
-    ES_up <- ES_list_up[[2L]]
+    ES_down <- .C_calc_ES(
+      gene_indices = gene_indices_down,
+      y = y
+    )
+
+    ES_up <- .C_calc_ES(
+      gene_indices = gene_indices_up,
+      y = y
+    )
+
     ES <- ES_up - ES_down
   } else {
-    ES_list <- .C_calc_ES(
+    gene_indices <- .C_gene_sets_to_indices(
       gene_sets = gene_sets,
       background = background,
-      y = y,
       min_size = min_size,
       max_size = max_size,
       error_all_empty = TRUE,
@@ -232,19 +269,22 @@
 
     gene_set_names <- names(gene_sets)
 
-    set_sizes <- ES_list[[1L]]
+    set_sizes <- vlengths(gene_indices, use.names = FALSE)
 
     keep <- which(set_sizes != 0L)
 
     if (length(keep) < length(gene_sets)) {
       gene_set_names <- fsubset(gene_set_names, keep)
 
-      ES_list <- lapply(ES_list, function(x) fsubset(x, keep))
+      gene_indices <- fsubset(gene_indices, keep)
 
-      set_sizes <- ES_list[[1L]]
+      set_sizes <- fsubset(set_sizes, keep)
     }
 
-    ES <- ES_list[[2L]]
+    ES <- .C_calc_ES(
+      gene_indices = gene_indices,
+      y = y
+    )
 
     ES_up <- ES_down <- set_sizes_up <- set_sizes_down <- NULL
   }

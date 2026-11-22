@@ -14,13 +14,12 @@
 #define NO_MATCH -1
 
 
-SEXP _C_calc_ES(const SEXP gene_sets,
-                const SEXP background,
-                const SEXP y,
-                const SEXP Rmin_size,
-                const SEXP Rmax_size,
-                const SEXP error_all_empty,
-                const SEXP error_nomatch) {
+SEXP _C_gene_sets_to_indices(const SEXP gene_sets,
+                             const SEXP background,
+                             const SEXP Rmin_size,
+                             const SEXP Rmax_size,
+                             const SEXP error_all_empty,
+                             const SEXP error_nomatch) {
   const char *err = "`gene_sets` must be a named list of character vectors.";
 
   if (TYPEOF(gene_sets) != VECSXP) {
@@ -34,7 +33,7 @@ SEXP _C_calc_ES(const SEXP gene_sets,
   }
 
   const int n_gene_sets = Rf_length(gene_sets);
-  int max_size = 0;
+  int max_size_derived = 0;
 
   for (int j = 0; j < n_gene_sets; ++j) {
     SEXP s = VECTOR_ELT(gene_sets, j);
@@ -43,13 +42,13 @@ SEXP _C_calc_ES(const SEXP gene_sets,
       Rf_errorcall(R_NilValue, "%s", err);
     }
 
-    max_size = MAX(max_size, Rf_length(s));
+    max_size_derived = MAX(max_size_derived, Rf_length(s));
   }
 
   const int min_size = INTEGER(Rmin_size)[0];
-  max_size = MIN(max_size, INTEGER(Rmax_size)[0]);
+  const int max_size = INTEGER(Rmax_size)[0];
 
-  if (max_size < min_size) {
+  if (max_size_derived < min_size) {
     Rf_errorcall(
       R_NilValue,
       "All vectors in `gene_sets` contain fewer than `min_size` elements."
@@ -77,7 +76,7 @@ SEXP _C_calc_ES(const SEXP gene_sets,
   }
 
   // Vector to store indices for matches
-  int *matches = (int *) R_Calloc(max_size, int);
+  int *matches = (int *) R_Calloc(max_size_derived, int);
 
   // Fill hash table with 0-based indices of `background`
   for (int i = 0; i < n_background; ++i) {
@@ -91,24 +90,16 @@ SEXP _C_calc_ES(const SEXP gene_sets,
     hashtable[hash_id] = i;
   }
 
-  SEXP ES = PROTECT(Rf_allocVector(REALSXP, n_gene_sets));
-  double *pES = REAL(ES);
-  memset(pES, 0, sizeof(double) * n_gene_sets);
-
-  SEXP set_sizes = PROTECT(Rf_allocVector(INTSXP, n_gene_sets));
-  int *pset_sizes = INTEGER(set_sizes);
-  memset(pset_sizes, 0, sizeof(int) * n_gene_sets);
-
-  double *py = REAL(y);
-  const int n_genes = Rf_length(y);
-  const double sum_ranks = (double) (n_genes * (n_genes + 1)) / 2;
-
   // Indicator vector for duplicate matches
   int *restrict duped = (int *) R_Calloc(n_background, int);
 
   int n_nomatch = 0;
   int n_empty = 0;
   int warn_duped = 0;
+
+  SEXP empty_vec = PROTECT(Rf_allocVector(INTSXP, 0));
+
+  SEXP out = PROTECT(Rf_allocVector(VECSXP, n_gene_sets));
 
   for (int j = 0; j < n_gene_sets; ++j) {
     memset(duped, 0, sizeof(int) * n_background);
@@ -139,7 +130,6 @@ SEXP _C_calc_ES(const SEXP gene_sets,
           }
 
           duped[match_id] = 1;
-
           break;
         }
 
@@ -152,37 +142,29 @@ SEXP _C_calc_ES(const SEXP gene_sets,
 
     if ((set_size < min_size) | (set_size > max_size)) {
       ++n_empty;
-      continue;
+
+      SET_VECTOR_ELT(out, j, empty_vec);
+    } else {
+      SEXP temp = PROTECT(Rf_allocVector(INTSXP, set_size));
+      int *ptemp = INTEGER(temp);
+
+      for (int i = 0; i < set_size; ++i) {
+        ptemp[i] = matches[i];
+      }
+
+      SET_VECTOR_ELT(out, j, temp);
+
+      UNPROTECT(1);
     }
-
-    pset_sizes[j] = set_size;
-
-    double delta_ranks = -sum_ranks;
-    double sum_y = 0.0;
-    double sum_ry = 0.0;
-
-    for (int i = 0; i < set_size; ++i) {
-      const int idx = matches[i];
-      const double y_i = py[idx];
-      const double r_i = (double) (idx + 1);
-
-      delta_ranks += r_i;
-      sum_y += y_i;
-      sum_ry += r_i * y_i;
-    }
-
-    pES[j] = (sum_y == 0.0) ? NA_REAL :
-      (sum_ry / sum_y) + (delta_ranks / (double) (n_genes - set_size));
   }
 
   R_Free(hashtable);
   R_Free(duped);
   R_Free(matches);
 
-  // If none of the sets had any matches, nothing further can be done
-  if ((n_nomatch == n_gene_sets) & (INTEGER(error_nomatch)[0])) {
-    UNPROTECT(2);
+  UNPROTECT(2);
 
+  if ((n_nomatch == n_gene_sets) & (INTEGER(error_nomatch)[0])) {
     Rf_errorcall(
       R_NilValue,
       "No elements of `gene_sets` matched `names(stats)`."
@@ -190,8 +172,6 @@ SEXP _C_calc_ES(const SEXP gene_sets,
   }
 
   if ((n_empty == n_gene_sets) & (INTEGER(error_all_empty)[0] == 1)) {
-    UNPROTECT(2);
-
     Rf_errorcall(
       R_NilValue,
       "All sets in `gene_sets` have fewer than `min_size` or more than `max_size` genes in `names(stats)`."
@@ -205,14 +185,100 @@ SEXP _C_calc_ES(const SEXP gene_sets,
     );
   }
 
-  SEXP out = PROTECT(Rf_allocVector(VECSXP, 2));
-
-  SET_VECTOR_ELT(out, 0, set_sizes);
-  SET_VECTOR_ELT(out, 1, ES);
-
-  UNPROTECT(3);
-
   return out;
+}
+
+
+// Must return an SEXP to work with .Call()
+SEXP _C_check_up_down_overlap(const SEXP gene_indices_down,
+                              const SEXP gene_indices_up,
+                              const SEXP Rn_genes) {
+  const int n = Rf_length(gene_indices_down);
+  const int n_genes = INTEGER(Rn_genes)[0];
+
+  // Indicator vector for overlap between the gene indices
+  int *restrict duped = (int *) R_Calloc(n_genes, int);
+
+  int any_duped = 0;
+
+  for (int i = 0; i < n; ++i) {
+    memset(duped, 0, sizeof(int) * n_genes);
+
+    const SEXP v1 = VECTOR_ELT(gene_indices_down, i);
+    const SEXP v2 = VECTOR_ELT(gene_indices_up, i);
+
+    const int n1 = Rf_length(v1);
+    const int n2 = Rf_length(v2);
+
+    if ((n1 == 0) | (n2 == 0)) {
+      continue;
+    }
+
+    const int *restrict pv1 = INTEGER(v1);
+    const int *restrict pv2 = INTEGER(v2);
+
+    for (int j = 0; j < n1; ++j) {
+      duped[pv1[j]] = 1;
+    }
+
+    for (int k = 0; k < n2; ++k) {
+      if (duped[pv2[k]] == 1) {
+        any_duped = 1;
+        goto end;
+      }
+    }
+  }
+
+  end:;
+
+  R_Free(duped);
+
+  return Rf_ScalarLogical(any_duped);
+}
+
+
+SEXP _C_calc_ES(const SEXP gene_set_indices,
+                const SEXP y) {
+  const int n_gene_sets = Rf_length(gene_set_indices);
+
+  SEXP ES = PROTECT(Rf_allocVector(REALSXP, n_gene_sets));
+  double *pES = REAL(ES);
+
+  const double *py = REAL(y);
+  const int n_genes = Rf_length(y);
+  const double sum_ranks = (double) (n_genes * (n_genes + 1)) / 2;
+
+  for (int j = 0; j < n_gene_sets; ++j) {
+    const SEXP matches = VECTOR_ELT(gene_set_indices, j);
+    const int *pmatches = INTEGER(matches);
+    const int set_size = Rf_length(matches);
+
+    if (set_size == 0) {
+      pES[j] = 0.0;
+      continue;
+    }
+
+    double delta_ranks = -sum_ranks;
+    double sum_y = 0.0;
+    double sum_ry = 0.0;
+
+    for (int i = 0; i < set_size; ++i) {
+      const int idx = pmatches[i];
+      const double y_i = py[idx];
+      const double r_i = (double) (idx + 1);
+
+      delta_ranks += r_i;
+      sum_y += y_i;
+      sum_ry += r_i * y_i;
+    }
+
+    pES[j] = (sum_y == 0.0) ? NA_REAL :
+      (sum_ry / sum_y) + (delta_ranks / (double) (n_genes - set_size));
+  }
+
+  UNPROTECT(1);
+
+  return ES;
 }
 
 

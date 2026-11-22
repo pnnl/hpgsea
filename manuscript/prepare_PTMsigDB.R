@@ -1,5 +1,4 @@
 library(hpgsea)
-library(dplyr)
 library(cli)
 
 source("manuscript/functions/function-create_dir.R")
@@ -34,33 +33,8 @@ if (!file.exists(gmt_file)) {
 
 x <- read_gmt(gmt_file)
 
-# Remove flanking sequences that are both up and down in the same set
-sets <- data.frame(
-  set = rep(names(x), lengths(x)),
-  elements = unlist(x)
-) %>%
-  mutate(
-    elements_no_dir = substr(elements, 1L, 17L)
-  ) %>%
-  mutate(
-    .by = c(
-      set,
-      elements_no_dir
-    ),
-    n = n()
-  ) %>%
-  filter(
-    n == 1L
-  ) %>%
-  distinct(
-    set,
-    elements
-  ) %>%
-  summarise(
-    .by = set,
-    elements = list(elements)
-  ) %>%
-  tibble::deframe()
+# Some sets have duplicate flanking sequences
+sets <- lapply(x, collapse::funique)
 
 saveRDS(
   object = sets,
