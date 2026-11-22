@@ -19,30 +19,30 @@
 
 The **hpgsea** R package provides a high-performance variant of
 gene-permutation gene set enrichment analysis (GSEA) ([Subramanian et
-al. 2005](#ref-subramanian-gene-2005)) that serves as a replacement for
+al. 2005](#ref-subramanian-gene-2005)) that serves as an alternative to
 the Broad Institute’s
 [ssGSEA2.0](https://github.com/broadinstitute/ssGSEA2.0) repository (R
 package version by Nicole Gay: <https://github.com/nicolerg/ssGSEA2>).
 
-Benchmarks showed that **hpgsea** was at least 15.21-fold faster than
+Benchmarks showed that **hpgsea** was at least 15.4-fold faster than
 ssGSEA2.0. Furthermore, its speed, statistical power, and false positive
 rates were comparable to those of the popular
 [**fgsea**](https://bioconductor.org/packages//release/bioc/html/fgsea.html)
 R package ([Korotkevich et al. 2021](#ref-korotkevich-fast-2021)) across
 thousands of simulated datasets and 605 mouse and human datasets.
-Although **hpgsea** can not compute arbitrarily small P-values like
-**fgsea**, it has the advantage of being able to test bidirectional
-databases—those where each biomolecule in a set has an expected
-direction of change from prior experiments—like the Post-Translational
-Modification Signatures Database (PTMsigDB). (Note that the combination
+
+Unlike **fgsea**, **hpgsea** supports the analysis of directional
+databases—those, like the Post-Translational Modification Signatures
+Database (PTMsigDB), where each member of a set has an expected
+direction of change from prior experiments. (Note that the combination
 of **hpgsea** with PTMsigDB is known as PTM Signature Enrichment
 Analysis, or PTM-SEA ([Krug et al. 2019](#ref-krug-curated-2019)).)
 
-Moreover, while ssGSEA2.0’s false positive rate is inflated because it
-unintentionally permutes the values of the genes, rather than their
-labels (see [this
-issue](https://github.com/broadinstitute/ssGSEA2.0/issues/45) for
-details), this is not the case with **hpgsea**.
+In addition, while the false positive rate of ssGSEA2.0 was shown to be
+inflated because it permutes the values of the genes, rather than their
+labels (this is now addressed in the ssGSEA2.0 README:
+<https://github.com/broadinstitute/ssGSEA2.0/blob/master/Readme.md>),
+this is not the case with **hpgsea**.
 
 All code to reproduce the results are provided in the manuscript/
 directory. The data and results will be available for download from
@@ -116,13 +116,15 @@ system.time({
     alpha = 1,
     nperm = 1e6L,
     min_size = min_size,
-    max_size = max_size
+    max_size = max_size,
+    nthreads = 1L,
+    directional = FALSE
   )
 })
 ```
 
     ##    user  system elapsed 
-    ##   3.301   0.001   3.247
+    ##   3.261   0.003   3.193
 
 ``` r
 str(res)
