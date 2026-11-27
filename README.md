@@ -18,48 +18,43 @@
 ## Overview
 
 The **hpgsea** R package provides a high-performance variant of
-gene-permutation gene set enrichment analysis (GSEA) ([Subramanian et
-al. 2005](#ref-subramanian-gene-2005)) that serves as an alternative to
-the Broad Institute’s
-[ssGSEA2.0](https://github.com/broadinstitute/ssGSEA2.0) repository (R
-package version by Nicole Gay: <https://github.com/nicolerg/ssGSEA2>).
+gene-permutation gene set enrichment analysis (GSEA).
 
-Benchmarks showed that **hpgsea** was at least 15.4-fold faster than
-ssGSEA2.0. Furthermore, its speed, statistical power, and false positive
-rates were comparable to those of the popular
+The difference between **hpgsea** and classic gene-permutation GSEA is
+that the enrichment score (ES) is calculated as the sum of the running
+sum, rather than the most extreme value of the running sum ([Subramanian
+et al. 2005](#ref-subramanian-gene-2005)). The effect is that
+**hpgsea** is unlikely to assign small P-values to gene sets if only a
+small proportion of their genes possess extreme values.
+
+Across thousands of simulated datasets and 605 mouse and human datasets,
+the statistical power and false positive rates of **hpgsea** were shown
+to be comparable to those of the popular
 [**fgsea**](https://bioconductor.org/packages//release/bioc/html/fgsea.html)
-R package ([Korotkevich et al. 2021](#ref-korotkevich-fast-2021)) across
-thousands of simulated datasets and 605 mouse and human datasets.
+R package ([Korotkevich et al. 2021](#ref-korotkevich-fast-2021)). When
+both methods tested the 605 real-world datasets, **hpgsea** was between
+2.4 and 27.5 times faster than **fgsea**.
 
-Unlike **fgsea**, **hpgsea** supports the analysis of directional
+In addition, **hpgsea** supports the analysis of directional
 databases—those, like the Post-Translational Modification Signatures
 Database (PTMsigDB), where each member of a set has an expected
-direction of change from prior experiments. (Note that the combination
-of **hpgsea** with PTMsigDB is known as PTM Signature Enrichment
-Analysis, or PTM-SEA ([Krug et al. 2019](#ref-krug-curated-2019)).)
+direction of change from prior experiments ([Krug et al.
+2019](#ref-krug-curated-2019)). The direction of change is indicated by
+attaching the suffix “;d” (down-regulated) or “;u” (up-regulated) to
+each member of a set; the `hpgsea` function will search for these
+suffixes if `directional = TRUE`. See the documentation page for more
+details.
 
-In addition, while the false positive rate of ssGSEA2.0 was shown to be
-inflated because it permutes the values of the genes, rather than their
-labels (this is now addressed in the ssGSEA2.0 README:
-<https://github.com/broadinstitute/ssGSEA2.0/blob/master/Readme.md>),
-this is not the case with **hpgsea**.
-
-All code to reproduce the results are provided in the manuscript/
-directory. The data and results will be available for download from
-Zenodo in the near future.
+All code to obtain the data and reproduce the results are provided in
+the manuscript/ directory. The data and results will be available for
+download from Zenodo in the near future. Manuscript in preparation.
 
 ## Installation
 
-**macOS:** macOS users must install the [Xcode developer
-tools](https://mac.r-project.org/tools/) from Apple to compile C and C++
-code.
-
-**Windows:** Windows users must install
-[Rtools](https://cran.r-project.org/bin/windows/Rtools/) to compile C
-and C++ code.
-
-**Linux:** No extra work should be necessary to install **hpgsea** on
-Linux, as most distributions already include a C/C++ compiler.
+For platform-specific requirements to build **hpgsea** and other R
+packages that contain C or C++ code from source, see the [R build
+toolchain](https://r-pkgs.org/setup.html#setup-tools) section of the “R
+Packages” book by Hadley Wickham.
 
 The development version of **hpgsea**, which requires R \>= 4.0.0, can
 then be installed with
@@ -67,6 +62,13 @@ then be installed with
 ``` r
 # install.packages("remotes")
 remotes::install_github("pnnl/hpgsea")
+```
+
+or
+
+``` r
+# install.packages("pak")
+pak::pak("pnnl/hpgsea")
 ```
 
 ## Usage
@@ -85,6 +87,13 @@ set.seed(9001L)
 stats <- rnorm(n = n_genes)
 names(stats) <- genes
 
+head(stats)
+```
+
+    ##      gene1      gene2      gene3      gene4      gene5      gene6 
+    ## -0.7334116 -0.8734717 -1.7498933  1.1509635  0.2594574 -2.0719773
+
+``` r
 # Simulate named list of gene sets
 n_sets <- 2e4L
 min_size <- 5L
@@ -96,13 +105,24 @@ gene_sets <- lapply(seq_len(n_sets), function(i) {
   sample(x = genes, size = set_sizes[i])
 })
 names(gene_sets) <- paste0("set", seq_along(gene_sets))
+
+str(head(gene_sets))
 ```
+
+    ## List of 6
+    ##  $ set1: chr [1:500] "gene1017" "gene8004" "gene4775" "gene9725" ...
+    ##  $ set2: chr [1:499] "gene4806" "gene8465" "gene5469" "gene3276" ...
+    ##  $ set3: chr [1:498] "gene3770" "gene8844" "gene5095" "gene6692" ...
+    ##  $ set4: chr [1:497] "gene5624" "gene587" "gene2867" "gene1795" ...
+    ##  $ set5: chr [1:496] "gene2255" "gene6859" "gene1833" "gene3797" ...
+    ##  $ set6: chr [1:495] "gene6965" "gene941" "gene8526" "gene3768" ...
 
 ### Runtime and Results
 
 This shows the runtime of `hpgsea` on an AMD Ryzen 5 7600X (Zen 4) CPU
-with its clock speed fixed at 4.7 GHz. A total of 1 million permutations
-were used to calculate P-values and normalized enrichment scores (NES).
+with its clock speed fixed at 4.7 GHz. The default of 1 million
+permutations were used to calculate P-values and normalized enrichment
+scores (NES).
 
 ``` r
 library(hpgsea)
@@ -124,7 +144,7 @@ system.time({
 ```
 
     ##    user  system elapsed 
-    ##   3.261   0.003   3.193
+    ##   3.228   0.003   3.159
 
 ``` r
 str(res)
