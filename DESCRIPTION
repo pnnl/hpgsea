@@ -13,13 +13,11 @@ Description: High-performance pre-ranked Gene Set Enrichment Analysis, capable
 License: file LICENSE
 Encoding: UTF-8
 LinkingTo: 
-   BH,
    Rcpp,
    dqrng
 Depends:
    R (>= 4.0.0)
 Imports:
-   BH,
    collapse,
    data.table,
    dqrng,
@@ -28,4 +26,4 @@ Imports:
 Suggests:
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
-Config/roxygen2/version: 8.0.0
+Config/roxygen2/version: 8.1.2

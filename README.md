@@ -23,17 +23,16 @@ gene-permutation gene set enrichment analysis (GSEA).
 The difference between **hpgsea** and classic gene-permutation GSEA is
 that the enrichment score (ES) is calculated as the sum of the running
 sum, rather than the most extreme value of the running sum ([Subramanian
-et al. 2005](#ref-subramanian-gene-2005)). The effect is that
-**hpgsea** is unlikely to assign small P-values to gene sets if only a
-small proportion of their genes possess extreme values.
+et al. 2005](#ref-subramanian-gene-2005)). The effect is that **hpgsea**
+is unlikely to assign small P-values to gene sets if only a small
+proportion of their genes possess extreme values.
 
 Across thousands of simulated datasets and 605 mouse and human datasets,
 the statistical power and false positive rates of **hpgsea** were shown
 to be comparable to those of the popular
 [**fgsea**](https://bioconductor.org/packages//release/bioc/html/fgsea.html)
-R package ([Korotkevich et al. 2021](#ref-korotkevich-fast-2021)). When
-both methods tested the 605 real-world datasets, **hpgsea** was between
-2.4 and 27.5 times faster than **fgsea**.
+R package ([Korotkevich et al. 2021](#ref-korotkevich-fast-2021)),
+although **hpgsea** was 2.4 to 27.5 times faster.
 
 In addition, **hpgsea** supports the analysis of directional
 databases—those, like the Post-Translational Modification Signatures
@@ -144,7 +143,7 @@ system.time({
 ```
 
     ##    user  system elapsed 
-    ##   3.228   0.003   3.159
+    ##   3.227   0.005   3.161
 
 ``` r
 str(res)
@@ -182,12 +181,12 @@ print(sessionInfo(), locale = FALSE, tzone = FALSE)
     ## 
     ## loaded via a namespace (and not attached):
     ##  [1] digest_0.6.39       dqrng_0.4.1         collapse_2.1.9     
-    ##  [4] fastmap_1.2.0       xfun_0.60           BH_1.90.0-1        
+    ##  [4] fastmap_1.2.0       xfun_0.63           BH_1.93.0-1        
     ##  [7] parallel_4.6.2      knitr_1.52          htmltools_0.5.9    
-    ## [10] rmarkdown_2.31      cli_3.6.6           data.table_1.18.6.1
+    ## [10] rmarkdown_2.32      cli_3.6.6           data.table_1.18.6.1
     ## [13] compiler_4.6.2      rstudioapi_0.19.0   tools_4.6.2        
     ## [16] evaluate_1.0.5      Rcpp_1.1.2          yaml_2.3.12        
-    ## [19] otel_0.2.0          rlang_1.3.0
+    ## [19] otel_0.3.0          rlang_1.3.0
 
 ## References
 

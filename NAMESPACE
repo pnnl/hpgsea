@@ -3,21 +3,24 @@
 export(hpgsea)
 export(read_gmt)
 exportPattern("^[[:alpha:]]+")
-import(BH)
 import(dqrng)
 importFrom(Rcpp,evalCpp)
-importFrom(collapse,alloc)
-importFrom(collapse,any_duplicated)
-importFrom(collapse,fmatch)
-importFrom(collapse,fsubset)
-importFrom(collapse,funique)
-importFrom(collapse,radixorder)
-importFrom(collapse,vlengths)
-importFrom(collapse,whichNA)
-importFrom(collapse,whichv)
-importFrom(data.table,":=")
-importFrom(data.table,data.table)
-importFrom(data.table,setDF)
-importFrom(data.table,setorderv)
+importFrom(collapse,
+  alloc,
+  any_duplicated,
+  fmatch,
+  fsubset,
+  funique,
+  radixorder,
+  vlengths,
+  whichNA,
+  whichv
+)
+importFrom(data.table,
+  ":=",
+  data.table,
+  setDF,
+  setorderv
+)
 importFrom(stats,p.adjust)
 useDynLib(hpgsea, .registration=TRUE)
