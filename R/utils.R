@@ -138,7 +138,7 @@
                                     error_all_empty = TRUE,
                                     error_nomatch = TRUE) {
   .Call(
-    "_C_gene_sets_to_indices",
+    "C_gene_sets_to_indices",
     gene_sets,
     background,
     min_size,
@@ -153,7 +153,7 @@
                                      gene_indices_up,
                                      n_genes) {
   any_duped <- .Call(
-    "_C_check_up_down_overlap",
+    "C_check_up_down_overlap",
     gene_indices_down,
     gene_indices_up,
     n_genes
@@ -171,7 +171,7 @@
 .C_calc_ES <- function(gene_indices,
                        y) {
   .Call(
-    "_C_calc_ES",
+    "C_calc_ES",
     gene_indices,
     y
   )
@@ -323,7 +323,7 @@
 #'
 #' @noRd
 .C_pair_szudzik <- function(x, y) {
-  .Call("_C_pair_szudzik", x, y)
+  .Call("C_pair_szudzik", x, y)
 }
 
 
@@ -410,7 +410,7 @@
 #' @author Tyler Sagendorf
 #'
 #' @importFrom collapse alloc fsubset whichNA
-#' @importFrom data.table data.table := setorderv
+#' @importFrom data.table data.table := setorderv .N
 #'
 #' @noRd
 .calc_ES_perm <- function(tab,

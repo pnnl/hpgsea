@@ -1,383 +1,4 @@
-#include <Rcpp.h>
-// [[Rcpp::depends(dqrng)]]
-#include <dqrng_generator.h>
-#include <dqrng_sample.h>
-#include <dqrng.h>
-
-#ifdef _OPENMP
-  #include <omp.h>
-  #define GET_THREAD_ID() omp_get_thread_num()
-  #define OMP_MAX_THREADS omp_get_max_threads()
-#else
-  #define GET_THREAD_ID() 0
-  #define OMP_MAX_THREADS 1
-#endif
-
-// [[Rcpp::plugins(openmp)]]
-
-#define NPERM_PER_BLOCK 200
-#define NPERM_PER_TOWER 10000
-// Check for user interrupt command every
-// TOWERS_PER_HYPERTOWER * NPERM_PER_TOWER permutations
-#define TOWERS_PER_HYPERTOWER 5
-
-#define USE_SIMD
-
-#define MIN(x, y) ((x) < (y) ? (x) : (y))
-#define MAX(x, y) ((x) > (y) ? (x) : (y))
-
-dqrng::rng64_t global_rng = dqrng::generator();
-
-// For a given set size, defines the index of the first ES, the index of the
-// first positive ES, and one more than the index of the last ES
-typedef struct {
-  int start;
-  int first_positive;
-  int end;
-} ESBounds;
-
-// For a given set size, count the number of negative permutation ES and
-// separately compute the sums of the negative and positive ES
-typedef struct {
-  int n_negative;
-  float sum_negative;
-  float sum_positive;
-} PermStats;
-
-typedef struct {
-  int up;
-  int down;
-} PairMap;
-
-// Get the index of the first positive ES for every unique gene set size
-void update_first_positive(ESBounds *pES_bounds,
-                           const int n_sizes,
-                           const float *pES)
-{
-  for (int s = 0; s < n_sizes; ++s) {
-    int low = pES_bounds[s].start;
-    const int min_idx = low;
-    int high = pES_bounds[s].end - 1;
-    pES_bounds[s].first_positive = pES_bounds[s].end;
-
-    while (low <= high) {
-      int mid = (low + high) >> 1;
-
-      if (pES[mid] >= 0.0f) {
-        if (mid == min_idx || pES[mid - 1] < 0.0f) {
-          pES_bounds[s].first_positive = mid;
-          break;
-        } else {
-          high = mid - 1;
-        }
-      } else {
-        low = mid + 1;
-      }
-    }
-  }
-}
-
-// Update n_same_sign and sum_ES_perm vectors
-inline void update_output_vectors(int *pn_same_sign,
-                                  double *psum_ES_perm,
-                                  const int n_sizes,
-                                  const int nperm,
-                                  const ESBounds *pES_bounds,
-                                  const PermStats *pperm_stats)
-{
-  for (int s = 0; s < n_sizes; ++s) {
-    const int start = pES_bounds[s].start;
-    const int first_positive = pES_bounds[s].first_positive;
-    const int end = pES_bounds[s].end;
-
-    const int n_negative = pperm_stats[s].n_negative;
-    const int n_positive = nperm - n_negative;
-    const double sum_negative = (double) -pperm_stats[s].sum_negative;
-    const double sum_positive = (double) pperm_stats[s].sum_positive;
-
-    for (int i = start; i < first_positive; ++i) {
-      pn_same_sign[i] = n_negative;
-      psum_ES_perm[i] = sum_negative;
-    }
-
-    for (int i = first_positive; i < end; ++i) {
-      pn_same_sign[i] = n_positive;
-      psum_ES_perm[i] = sum_positive;
-    }
-  }
-}
-
-// Sample 'size' integers without replacement from the range [0, n - 1].
-// Although the dqrng C++ API offers the dqsample_int() function, it returns an
-// Rcpp::IntegerVector, which is slower to update and index compared to
-// std::vector<int>.
-inline std::vector<int> sample_no_replace(dqrng::random_64bit_generator &rng,
-                                          const int n,
-                                          const int size)
-{
-  return dqrng::sample::sample<std::vector<int>, uint32_t>(
-      rng, uint32_t(n), uint32_t(size), false, 0
-  );
-}
-
-// Calculate nperm_per_block permutation ES for each unique gene set size
-inline void calc_ES_perm_internal(dqrng::random_64bit_generator &rng,
-                                  float *pES_perm_vec,
-                                  const int n_genes,
-                                  const int n_sizes,
-                                  const int nperm_per_block,
-                                  const float *py,
-                                  const int max_size,
-                                  const float sum_ranks,
-                                  const int *punique_m,
-                                  const float *pinv_w)
-{
-  for (int b = 0; b < nperm_per_block; ++b) {
-    std::vector<int> random_indices = sample_no_replace(rng, n_genes, max_size);
-    const int *prandom_indices = &random_indices[0];
-
-    int perm_idx = b;
-    int start = 0;
-    float delta_ranks = -sum_ranks;
-    float sum_y = 0.0f;
-    float sum_ry = 0.0f;
-
-    for (int s = 0; s < n_sizes; ++s, perm_idx += nperm_per_block) {
-      const int end = punique_m[s];
-
-      while (start < end) {
-        const int random_index = prandom_indices[start++];
-        const float y_i = py[random_index];
-        const float r_i = (float) (random_index + 1);
-
-        delta_ranks += r_i;
-        sum_y += y_i;
-        sum_ry += r_i * y_i;
-      }
-
-      // If sum_y is 0, then sum_ry will also be 0, and the result is NaN. This
-      // is handled by the R code, and it should be rare. I may want to consider
-      // setting the permutation ES to 0 instead, but that would introduce bias.
-      pES_perm_vec[perm_idx] = (sum_ry / sum_y) + delta_ranks * pinv_w[s];
-    }
-  }
-}
-
-// Update components for P-values and NES. The non-SIMD version is for
-// comparison purposes only.
-#ifdef USE_SIMD
-
-inline void update_n_as_extreme(int *pn_as_extreme,
-                                PermStats *pperm_stats,
-                                float *pES_perm_vec,
-                                const float *pES,
-                                const ESBounds *pES_bounds,
-                                const int n_sizes,
-                                const int nperm_per_block) {
-  for (int s = 0; s < n_sizes; ++s) {
-    const int block_start = nperm_per_block * s;
-
-    // Partition permutation ES by sign and update the sums ====
-    int first_positive_perm = block_start;
-    float sum_negative_perm = 0.0f;
-    float sum_positive_perm = 0.0f;
-
-    for (int k = 0; k < nperm_per_block; ++k) {
-      const float ES_perm_k = pES_perm_vec[block_start + k];
-
-      if (ES_perm_k < 0.0f) {
-        pES_perm_vec[block_start + k] = pES_perm_vec[first_positive_perm];
-        pES_perm_vec[first_positive_perm] = ES_perm_k;
-
-        sum_negative_perm += ES_perm_k;
-        ++first_positive_perm;
-      } else {
-        sum_positive_perm += ES_perm_k;
-      }
-    }
-
-    pperm_stats[s].n_negative += (first_positive_perm - block_start);
-    pperm_stats[s].sum_negative += sum_negative_perm;
-    pperm_stats[s].sum_positive += sum_positive_perm;
-
-    // Comparisons ====
-    int i_neg = pES_bounds[s].start;
-    int i_pos = pES_bounds[s].first_positive;
-    int remainder_neg = i_pos - i_neg;
-    int remainder_pos = pES_bounds[s].end - i_pos;
-    const int perm_end = block_start + nperm_per_block;
-
-    // Negative ----
-    while (remainder_neg >= 8) {
-      for (int b = block_start; b < first_positive_perm; ++b) {
-        for (int k = 0; k < 8; ++k) {
-          pn_as_extreme[i_neg + k] += pES_perm_vec[b] <= pES[i_neg + k];
-        }
-      }
-      i_neg += 8;
-      remainder_neg -= 8;
-    }
-
-    if (remainder_neg >= 4) {
-      for (int b = block_start; b < first_positive_perm; ++b) {
-        for (int k = 0; k < 4; ++k) {
-          pn_as_extreme[i_neg + k] += pES_perm_vec[b] <= pES[i_neg + k];
-        }
-      }
-      i_neg += 4;
-      remainder_neg -= 4;
-    }
-
-    if (remainder_neg >= 2) {
-      for (int b = block_start; b < first_positive_perm; ++b) {
-        for (int k = 0; k < 2; ++k) {
-          pn_as_extreme[i_neg + k] += pES_perm_vec[b] <= pES[i_neg + k];
-        }
-      }
-      i_neg += 2;
-      remainder_neg -= 2;
-    }
-
-    if (remainder_neg == 1) {
-      for (int b = block_start; b < first_positive_perm; ++b) {
-        pn_as_extreme[i_neg] += pES_perm_vec[b] <= pES[i_neg];
-      }
-    }
-
-    // Positive ----
-    while (remainder_pos >= 8) {
-      for (int b = first_positive_perm; b < perm_end; ++b) {
-        for (int k = 0; k < 8; ++k) {
-          pn_as_extreme[i_pos + k] += pES_perm_vec[b] >= pES[i_pos + k];
-        }
-      }
-      i_pos += 8;
-      remainder_pos -= 8;
-    }
-
-    if (remainder_pos >= 4) {
-      for (int b = first_positive_perm; b < perm_end; ++b) {
-        for (int k = 0; k < 4; ++k) {
-          pn_as_extreme[i_pos + k] += pES_perm_vec[b] >= pES[i_pos + k];
-        }
-      }
-      i_pos += 4;
-      remainder_pos -= 4;
-    }
-
-    if (remainder_pos >= 2) {
-      for (int b = first_positive_perm; b < perm_end; ++b) {
-        for (int k = 0; k < 2; ++k) {
-          pn_as_extreme[i_pos + k] += pES_perm_vec[b] >= pES[i_pos + k];
-        }
-      }
-      i_pos += 2;
-      remainder_pos -= 2;
-    }
-
-    if (remainder_pos == 1) {
-      for (int b = first_positive_perm; b < perm_end; ++b) {
-        pn_as_extreme[i_pos] += pES_perm_vec[b] >= pES[i_pos];
-      }
-    }
-
-  }
-}
-
-#else
-
-inline void update_n_as_extreme(int *pn_as_extreme,
-                                PermStats *pperm_stats,
-                                const float *pES_perm_vec,
-                                const float *pES,
-                                const ESBounds *pES_bounds,
-                                const int n_sizes,
-                                const int nperm_per_block)
-{
-  for (int s = 0; s < n_sizes; ++s) {
-    const int block_start = nperm_per_block * s;
-
-    int n_negative = 0;
-    float sum_negative_perm = 0.0f;
-    float sum_positive_perm = 0.0f;
-
-    for (int k = 0; k < nperm_per_block; ++k) {
-      const float ES_perm_k = pES_perm_vec[block_start + k];
-
-      if (ES_perm_k < 0.0f) {
-        sum_negative_perm += ES_perm_k;
-        ++n_negative;
-      } else {
-        sum_positive_perm += ES_perm_k;
-      }
-    }
-
-    pperm_stats[s].n_negative += n_negative;
-    pperm_stats[s].sum_negative += sum_negative_perm;
-    pperm_stats[s].sum_positive += sum_positive_perm;
-
-    // Comparisons ====
-    const int start_s = pES_bounds[s].start;
-    const int end_s = pES_bounds[s].end;
-
-    for (int i = start_s; i < end_s; ++i) {
-      int total = 0;
-      const float ES_i = pES[i];
-
-      if (ES_i < 0.0f) {
-        for (int j = 0; j < nperm_per_block; ++j) {
-          total += pES_perm_vec[block_start + j] <= ES_i;
-        }
-      } else {
-        for (int j = 0; j < nperm_per_block; ++j) {
-          total += pES_perm_vec[block_start + j] >= ES_i;
-        }
-      }
-
-      pn_as_extreme[i] += total;
-    }
-
-  }
-}
-
-#endif
-
-int get_nthreads(const SEXP Rnthreads,
-                 const int n_towers)
-{
-  int nthreads = MIN(INTEGER(Rnthreads)[0], OMP_MAX_THREADS);
-  nthreads = (nthreads == 0) ? (OMP_MAX_THREADS - 2) : nthreads;
-  nthreads = MIN(nthreads, n_towers);
-  nthreads = MAX(nthreads, 1);
-
-  return nthreads;
-}
-
-void combine_thread_results(const int nthreads,
-                            const int n_sets,
-                            const int n_sizes,
-                            PermStats *pperm_stats,
-                            int *pn_as_extreme_threads,
-                            int *pn_as_extreme)
-{
-  for (int j = 1; j < nthreads; ++j) {
-    const int offset1 = n_sizes * j;
-
-    for (int i = 0; i < n_sizes; ++i) {
-      pperm_stats[i].n_negative += pperm_stats[i + offset1].n_negative;
-      pperm_stats[i].sum_negative += pperm_stats[i + offset1].sum_negative;
-      pperm_stats[i].sum_positive += pperm_stats[i + offset1].sum_positive;
-    }
-  }
-
-  for (int j = 0; j < nthreads; ++j) {
-    const int offset2 = n_sets * j;
-
-    for (int i = 0; i < n_sets; ++i) {
-      pn_as_extreme[i] += pn_as_extreme_threads[i + offset2];
-    }
-  }
-}
+#include "hpgsea_cpp.h"
 
 //' @title Permutation Tests
 //'
@@ -660,97 +281,6 @@ void calc_ES_perm(SEXP n_same_sign,
     pES_bounds,
     pperm_stats
   );
-}
-
-// Calculate permutation ES for directional gene sets
-inline void calc_ES_perm_dir_internal(dqrng::random_64bit_generator &rng,
-                                      float *pES_perm_vec,
-                                      float *pES_perm_down,
-                                      float *pES_perm_up,
-                                      const int n_genes,
-                                      const int n_sizes_down,
-                                      const int n_sizes_up,
-                                      const int n_pairs,
-                                      const int nperm_per_block,
-                                      const float *py,
-                                      const int max_size,
-                                      const float sum_ranks,
-                                      const int *punique_m_down,
-                                      const int *punique_m_up,
-                                      const float *pinv_w_up,
-                                      const float *pinv_w_down,
-                                      const PairMap *ppair_map) {
-  int perm_idx = 0;
-
-  for (int b = 0; b < nperm_per_block; ++b) {
-    std::vector<int> random_indices = sample_no_replace(rng, n_genes, max_size);
-    const int *prandom_indices = &random_indices[0];
-
-    // Up-regulated genes ====
-    perm_idx = b;
-    int start = 0;
-    float delta_ranks = -sum_ranks;
-    float sum_y = 0.0f;
-    float sum_ry = 0.0f;
-
-    for (int i_up = 0; i_up < n_sizes_up; ++i_up, perm_idx += nperm_per_block) {
-      const int end = punique_m_up[i_up];
-      const bool empty_set = (start == end);
-
-      while (start < end) {
-        const int random_index = prandom_indices[start++];
-        const float y_i = py[random_index];
-        const float r_i = (float) (random_index + 1);
-
-        delta_ranks += r_i;
-        sum_y += y_i;
-        sum_ry += r_i * y_i;
-      }
-
-      pES_perm_up[perm_idx] = empty_set ? 0.0f :
-        (sum_ry / sum_y) + delta_ranks * pinv_w_up[i_up];
-    }
-
-    // Down-regulated genes ====
-    perm_idx = b;
-    start = max_size - 1;
-    delta_ranks = -sum_ranks;
-    sum_y = 0.0f;
-    sum_ry = 0.0f;
-
-    for (int i_down = 0; i_down < n_sizes_down; ++i_down, perm_idx += nperm_per_block) {
-      const int end = punique_m_down[i_down];
-      const bool empty_set = (start == end);
-
-      // Indices for the down-regulated portions of the gene sets start at the
-      // end of random_indices to avoid selecting the same values that were used
-      // for the up-regulated permutation ES.
-      while (start > end) {
-        const int random_index = prandom_indices[start--];
-        const float y_i = py[random_index];
-        const float r_i = (float) (random_index + 1);
-
-        delta_ranks += r_i;
-        sum_y += y_i;
-        sum_ry += r_i * y_i;
-      }
-
-      pES_perm_down[perm_idx] = empty_set ? 0.0f :
-        (sum_ry / sum_y) + delta_ranks * pinv_w_down[i_down];
-    }
-  }
-
-  perm_idx = 0;
-
-  for (int s = 0; s < n_pairs; ++s) {
-    const PairMap pair = ppair_map[s];
-
-    for (int b = 0; b < nperm_per_block; ++b) {
-      pES_perm_vec[perm_idx++] =
-        pES_perm_up[pair.up * nperm_per_block + b] -
-        pES_perm_down[pair.down * nperm_per_block + b];
-    }
-  }
 }
 
 //' @title Permutation Tests for Directional Gene Sets
@@ -1091,4 +621,413 @@ void calc_ES_perm_dir(SEXP n_same_sign,
     pES_bounds,
     pperm_stats
   );
+}
+
+int get_nthreads(const SEXP Rnthreads,
+                 const int n_towers)
+{
+  int nthreads = MIN(INTEGER(Rnthreads)[0], OMP_MAX_THREADS);
+  nthreads = (nthreads == 0) ? (OMP_MAX_THREADS - 2) : nthreads;
+  nthreads = MIN(nthreads, n_towers);
+  nthreads = MAX(nthreads, 1);
+
+  return nthreads;
+}
+
+// Get the index of the first positive ES for every unique gene set size
+void update_first_positive(ESBounds *pES_bounds,
+                           const int n_sizes,
+                           const float *pES)
+{
+  for (int s = 0; s < n_sizes; ++s) {
+    int low = pES_bounds[s].start;
+    const int min_idx = low;
+    int high = pES_bounds[s].end - 1;
+    pES_bounds[s].first_positive = pES_bounds[s].end;
+
+    while (low <= high) {
+      int mid = (low + high) >> 1;
+
+      if (pES[mid] >= 0.0f) {
+        if (mid == min_idx || pES[mid - 1] < 0.0f) {
+          pES_bounds[s].first_positive = mid;
+          break;
+        } else {
+          high = mid - 1;
+        }
+      } else {
+        low = mid + 1;
+      }
+    }
+  }
+}
+
+// Calculate permutation ES for each unique gene set size
+inline void calc_ES_perm_internal(dqrng::random_64bit_generator &rng,
+                                  float *pES_perm_vec,
+                                  const int n_genes,
+                                  const int n_sizes,
+                                  const int nperm_per_block,
+                                  const float *py,
+                                  const int max_size,
+                                  const float sum_ranks,
+                                  const int *punique_m,
+                                  const float *pinv_w)
+{
+  for (int b = 0; b < nperm_per_block; ++b) {
+    std::vector<int> random_indices = sample_no_replace(rng, n_genes, max_size);
+    const int *prandom_indices = &random_indices[0];
+
+    int perm_idx = b;
+    int start = 0;
+    float delta_ranks = -sum_ranks;
+    float sum_y = 0.0f;
+    float sum_ry = 0.0f;
+
+    for (int s = 0; s < n_sizes; ++s, perm_idx += nperm_per_block) {
+      const int end = punique_m[s];
+
+      while (start < end) {
+        const int random_index = prandom_indices[start++];
+        const float y_i = py[random_index];
+        const float r_i = (float) (random_index + 1);
+
+        delta_ranks += r_i;
+        sum_y += y_i;
+        sum_ry += r_i * y_i;
+      }
+
+      // If sum_y is 0, then sum_ry will also be 0, and the result is NaN. This
+      // is handled by the R code, and it should be rare. I may want to consider
+      // setting the permutation ES to 0 instead, but that would introduce bias.
+      pES_perm_vec[perm_idx] = (sum_ry / sum_y) + delta_ranks * pinv_w[s];
+    }
+  }
+}
+
+// Calculate permutation ES for directional gene sets
+inline void calc_ES_perm_dir_internal(dqrng::random_64bit_generator &rng,
+                                      float *pES_perm_vec,
+                                      float *pES_perm_down,
+                                      float *pES_perm_up,
+                                      const int n_genes,
+                                      const int n_sizes_down,
+                                      const int n_sizes_up,
+                                      const int n_pairs,
+                                      const int nperm_per_block,
+                                      const float *py,
+                                      const int max_size,
+                                      const float sum_ranks,
+                                      const int *punique_m_down,
+                                      const int *punique_m_up,
+                                      const float *pinv_w_up,
+                                      const float *pinv_w_down,
+                                      const PairMap *ppair_map) {
+  int perm_idx = 0;
+
+  for (int b = 0; b < nperm_per_block; ++b) {
+    std::vector<int> random_indices = sample_no_replace(rng, n_genes, max_size);
+    const int *prandom_indices = &random_indices[0];
+
+    // Up-regulated genes ====
+    perm_idx = b;
+    int start = 0;
+    float delta_ranks = -sum_ranks;
+    float sum_y = 0.0f;
+    float sum_ry = 0.0f;
+
+    for (int i_up = 0; i_up < n_sizes_up; ++i_up, perm_idx += nperm_per_block) {
+      const int end = punique_m_up[i_up];
+      const bool empty_set = (start == end);
+
+      while (start < end) {
+        const int random_index = prandom_indices[start++];
+        const float y_i = py[random_index];
+        const float r_i = (float) (random_index + 1);
+
+        delta_ranks += r_i;
+        sum_y += y_i;
+        sum_ry += r_i * y_i;
+      }
+
+      pES_perm_up[perm_idx] = empty_set ? 0.0f :
+        (sum_ry / sum_y) + delta_ranks * pinv_w_up[i_up];
+    }
+
+    // Down-regulated genes ====
+    perm_idx = b;
+    start = max_size - 1;
+    delta_ranks = -sum_ranks;
+    sum_y = 0.0f;
+    sum_ry = 0.0f;
+
+    for (int i_down = 0; i_down < n_sizes_down; ++i_down, perm_idx += nperm_per_block) {
+      const int end = punique_m_down[i_down];
+      const bool empty_set = (start == end);
+
+      // Indices for the down-regulated portions of the gene sets start at the
+      // end of random_indices to avoid selecting the same values that were used
+      // for the up-regulated permutation ES.
+      while (start > end) {
+        const int random_index = prandom_indices[start--];
+        const float y_i = py[random_index];
+        const float r_i = (float) (random_index + 1);
+
+        delta_ranks += r_i;
+        sum_y += y_i;
+        sum_ry += r_i * y_i;
+      }
+
+      pES_perm_down[perm_idx] = empty_set ? 0.0f :
+        (sum_ry / sum_y) + delta_ranks * pinv_w_down[i_down];
+    }
+  }
+
+  perm_idx = 0;
+
+  for (int s = 0; s < n_pairs; ++s) {
+    const PairMap pair = ppair_map[s];
+
+    for (int b = 0; b < nperm_per_block; ++b) {
+      pES_perm_vec[perm_idx++] =
+        pES_perm_up[pair.up * nperm_per_block + b] -
+        pES_perm_down[pair.down * nperm_per_block + b];
+    }
+  }
+}
+
+// Update components for P-values and NES. The non-SIMD version is for
+// comparison purposes only.
+#ifdef USE_SIMD
+
+inline void update_n_as_extreme(int *pn_as_extreme,
+                                PermStats *pperm_stats,
+                                float *pES_perm_vec,
+                                const float *pES,
+                                const ESBounds *pES_bounds,
+                                const int n_sizes,
+                                const int nperm_per_block) {
+  for (int s = 0; s < n_sizes; ++s) {
+    const int block_start = nperm_per_block * s;
+
+    // Partition permutation ES by sign and update the sums ====
+    int first_positive_perm = block_start;
+    float sum_negative_perm = 0.0f;
+    float sum_positive_perm = 0.0f;
+
+    for (int k = 0; k < nperm_per_block; ++k) {
+      const float ES_perm_k = pES_perm_vec[block_start + k];
+
+      if (ES_perm_k < 0.0f) {
+        pES_perm_vec[block_start + k] = pES_perm_vec[first_positive_perm];
+        pES_perm_vec[first_positive_perm] = ES_perm_k;
+
+        sum_negative_perm += ES_perm_k;
+        ++first_positive_perm;
+      } else {
+        sum_positive_perm += ES_perm_k;
+      }
+    }
+
+    pperm_stats[s].n_negative += (first_positive_perm - block_start);
+    pperm_stats[s].sum_negative += sum_negative_perm;
+    pperm_stats[s].sum_positive += sum_positive_perm;
+
+    // Comparisons ====
+    int i_neg = pES_bounds[s].start;
+    int i_pos = pES_bounds[s].first_positive;
+    int remainder_neg = i_pos - i_neg;
+    int remainder_pos = pES_bounds[s].end - i_pos;
+    const int perm_end = block_start + nperm_per_block;
+
+    // Negative ----
+    while (remainder_neg >= 8) {
+      for (int b = block_start; b < first_positive_perm; ++b) {
+        for (int k = 0; k < 8; ++k) {
+          pn_as_extreme[i_neg + k] += pES_perm_vec[b] <= pES[i_neg + k];
+        }
+      }
+      i_neg += 8;
+      remainder_neg -= 8;
+    }
+
+    if (remainder_neg >= 4) {
+      for (int b = block_start; b < first_positive_perm; ++b) {
+        for (int k = 0; k < 4; ++k) {
+          pn_as_extreme[i_neg + k] += pES_perm_vec[b] <= pES[i_neg + k];
+        }
+      }
+      i_neg += 4;
+      remainder_neg -= 4;
+    }
+
+    if (remainder_neg >= 2) {
+      for (int b = block_start; b < first_positive_perm; ++b) {
+        for (int k = 0; k < 2; ++k) {
+          pn_as_extreme[i_neg + k] += pES_perm_vec[b] <= pES[i_neg + k];
+        }
+      }
+      i_neg += 2;
+      remainder_neg -= 2;
+    }
+
+    if (remainder_neg == 1) {
+      for (int b = block_start; b < first_positive_perm; ++b) {
+        pn_as_extreme[i_neg] += pES_perm_vec[b] <= pES[i_neg];
+      }
+    }
+
+    // Positive ----
+    while (remainder_pos >= 8) {
+      for (int b = first_positive_perm; b < perm_end; ++b) {
+        for (int k = 0; k < 8; ++k) {
+          pn_as_extreme[i_pos + k] += pES_perm_vec[b] >= pES[i_pos + k];
+        }
+      }
+      i_pos += 8;
+      remainder_pos -= 8;
+    }
+
+    if (remainder_pos >= 4) {
+      for (int b = first_positive_perm; b < perm_end; ++b) {
+        for (int k = 0; k < 4; ++k) {
+          pn_as_extreme[i_pos + k] += pES_perm_vec[b] >= pES[i_pos + k];
+        }
+      }
+      i_pos += 4;
+      remainder_pos -= 4;
+    }
+
+    if (remainder_pos >= 2) {
+      for (int b = first_positive_perm; b < perm_end; ++b) {
+        for (int k = 0; k < 2; ++k) {
+          pn_as_extreme[i_pos + k] += pES_perm_vec[b] >= pES[i_pos + k];
+        }
+      }
+      i_pos += 2;
+      remainder_pos -= 2;
+    }
+
+    if (remainder_pos == 1) {
+      for (int b = first_positive_perm; b < perm_end; ++b) {
+        pn_as_extreme[i_pos] += pES_perm_vec[b] >= pES[i_pos];
+      }
+    }
+
+  }
+}
+
+#else
+
+inline void update_n_as_extreme(int *pn_as_extreme,
+                                PermStats *pperm_stats,
+                                float *pES_perm_vec,
+                                const float *pES,
+                                const ESBounds *pES_bounds,
+                                const int n_sizes,
+                                const int nperm_per_block)
+{
+  for (int s = 0; s < n_sizes; ++s) {
+    const int block_start = nperm_per_block * s;
+
+    int n_negative = 0;
+    float sum_negative_perm = 0.0f;
+    float sum_positive_perm = 0.0f;
+
+    for (int k = 0; k < nperm_per_block; ++k) {
+      const float ES_perm_k = pES_perm_vec[block_start + k];
+
+      if (ES_perm_k < 0.0f) {
+        sum_negative_perm += ES_perm_k;
+        ++n_negative;
+      } else {
+        sum_positive_perm += ES_perm_k;
+      }
+    }
+
+    pperm_stats[s].n_negative += n_negative;
+    pperm_stats[s].sum_negative += sum_negative_perm;
+    pperm_stats[s].sum_positive += sum_positive_perm;
+
+    // Comparisons ====
+    const int start_s = pES_bounds[s].start;
+    const int end_s = pES_bounds[s].end;
+
+    for (int i = start_s; i < end_s; ++i) {
+      int total = 0;
+      const float ES_i = pES[i];
+
+      if (ES_i < 0.0f) {
+        for (int j = 0; j < nperm_per_block; ++j) {
+          total += pES_perm_vec[block_start + j] <= ES_i;
+        }
+      } else {
+        for (int j = 0; j < nperm_per_block; ++j) {
+          total += pES_perm_vec[block_start + j] >= ES_i;
+        }
+      }
+
+      pn_as_extreme[i] += total;
+    }
+
+  }
+}
+
+#endif
+
+void combine_thread_results(const int nthreads,
+                            const int n_sets,
+                            const int n_sizes,
+                            PermStats *pperm_stats,
+                            const int *pn_as_extreme_threads,
+                            int *pn_as_extreme)
+{
+  for (int j = 1; j < nthreads; ++j) {
+    const int offset1 = n_sizes * j;
+
+    for (int i = 0; i < n_sizes; ++i) {
+      pperm_stats[i].n_negative += pperm_stats[i + offset1].n_negative;
+      pperm_stats[i].sum_negative += pperm_stats[i + offset1].sum_negative;
+      pperm_stats[i].sum_positive += pperm_stats[i + offset1].sum_positive;
+    }
+  }
+
+  for (int j = 0; j < nthreads; ++j) {
+    const int offset2 = n_sets * j;
+
+    for (int i = 0; i < n_sets; ++i) {
+      pn_as_extreme[i] += pn_as_extreme_threads[i + offset2];
+    }
+  }
+}
+
+// Update n_same_sign and sum_ES_perm vectors. If this function is not inlined,
+// the runtime will increase.
+inline void update_output_vectors(int *pn_same_sign,
+                                  double *psum_ES_perm,
+                                  const int n_sizes,
+                                  const int nperm,
+                                  const ESBounds *pES_bounds,
+                                  const PermStats *pperm_stats)
+{
+  for (int s = 0; s < n_sizes; ++s) {
+    const int start = pES_bounds[s].start;
+    const int first_positive = pES_bounds[s].first_positive;
+    const int end = pES_bounds[s].end;
+
+    const int n_negative = pperm_stats[s].n_negative;
+    const int n_positive = nperm - n_negative;
+    const double sum_negative = (double) -pperm_stats[s].sum_negative;
+    const double sum_positive = (double) pperm_stats[s].sum_positive;
+
+    for (int i = start; i < first_positive; ++i) {
+      pn_same_sign[i] = n_negative;
+      psum_ES_perm[i] = sum_negative;
+    }
+
+    for (int i = first_positive; i < end; ++i) {
+      pn_same_sign[i] = n_positive;
+      psum_ES_perm[i] = sum_positive;
+    }
+  }
 }

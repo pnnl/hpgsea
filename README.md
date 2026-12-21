@@ -143,7 +143,7 @@ system.time({
 ```
 
     ##    user  system elapsed 
-    ##   3.227   0.005   3.161
+    ##   3.234   0.005   3.167
 
 ``` r
 str(res)
@@ -177,16 +177,16 @@ print(sessionInfo(), locale = FALSE, tzone = FALSE)
     ## [1] stats     graphics  grDevices utils     datasets  methods   base     
     ## 
     ## other attached packages:
-    ## [1] hpgsea_0.1.0.9040
+    ## [1] hpgsea_0.1.0.9041
     ## 
     ## loaded via a namespace (and not attached):
     ##  [1] digest_0.6.39       dqrng_0.4.1         collapse_2.1.9     
-    ##  [4] fastmap_1.2.0       xfun_0.63           BH_1.93.0-1        
-    ##  [7] parallel_4.6.2      knitr_1.52          htmltools_0.5.9    
-    ## [10] rmarkdown_2.32      cli_3.6.6           data.table_1.18.6.1
-    ## [13] compiler_4.6.2      rstudioapi_0.19.0   tools_4.6.2        
-    ## [16] evaluate_1.0.5      Rcpp_1.1.2          yaml_2.3.12        
-    ## [19] otel_0.3.0          rlang_1.3.0
+    ##  [4] fastmap_1.2.0       xfun_0.63           parallel_4.6.2     
+    ##  [7] knitr_1.52          htmltools_0.5.9     rmarkdown_2.32     
+    ## [10] cli_3.6.6           data.table_1.18.6.1 compiler_4.6.2     
+    ## [13] rstudioapi_0.19.0   tools_4.6.2         evaluate_1.0.5     
+    ## [16] Rcpp_1.1.2          yaml_2.3.12         otel_0.3.0         
+    ## [19] rlang_1.3.0
 
 ## References
 
