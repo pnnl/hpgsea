@@ -13,11 +13,13 @@ Description: High-performance pre-ranked Gene Set Enrichment Analysis, capable
 License: file LICENSE
 Encoding: UTF-8
 LinkingTo: 
+   BH,
    Rcpp,
    dqrng
 Depends:
    R (>= 4.0.0)
 Imports:
+   BH,
    collapse,
    data.table,
    dqrng,

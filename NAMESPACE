@@ -2,6 +2,7 @@
 
 export(hpgsea)
 export(read_gmt)
+import(BH)
 import(dqrng)
 importFrom(Rcpp,evalCpp)
 importFrom(collapse,

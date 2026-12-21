@@ -1,7 +1,10 @@
 #ifndef SAMPLE_INT_H
 #define SAMPLE_INT_H
 
-// [[Rcpp::depends(dqrng)]]
+// dqrng_sample.h includes a boost header, but it is not provided by dqrng, so
+// BH is added as a dependency for hpgsea
+
+// [[Rcpp::depends(BH, dqrng)]]
 #include <dqrng_generator.h>
 #include <dqrng_sample.h>
 
