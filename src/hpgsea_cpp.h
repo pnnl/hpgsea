@@ -18,11 +18,8 @@
 
 #define NPERM_PER_BLOCK 200
 #define NPERM_PER_TOWER 10000
-// Check for user interrupt command every
-// TOWERS_PER_HYPERTOWER * NPERM_PER_TOWER permutations
-#define TOWERS_PER_HYPERTOWER 5
-
-#define USE_SIMD
+#define NBLOCKS_PER_TOWER (NPERM_PER_TOWER / NPERM_PER_BLOCK)
+#define TOWERS_PER_THREAD 5
 
 /* Structs ------------------------------------------------------------------ */
 

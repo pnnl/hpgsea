@@ -8,7 +8,7 @@ data_dir <- create_data_dir()
 # Parameter combinations ----
 param_list <- list(
   "maxSetSize" = c(500L, 1000L),
-  "nSets" = c(2e4L, 4e4L, 6e4L)
+  "nSets" = c(5e3L, 1e4L, 1.5e4L)
 )
 
 n_genes <- 1e4L

@@ -99,26 +99,20 @@ p <- ggplot(plot_df, aes(x = x_pos, y = elapsed_time, color = nSets)) +
     y = list(
       nproc == "nproc = 1" ~
         scale_y_continuous(
-          breaks = seq(0, 64, 16),
-          limits = c(0, 64),
-          expand = expansion(mult = c(4e-3, 0.05))
-        ),
-      nproc == "nproc = 0" ~
-        scale_y_continuous(
-          breaks = seq(0, 16, 4),
-          limits = c(0, 16),
-          expand = expansion(mult = c(4e-3, 0.05))
-        ),
-      nproc == "nthreads = 1" ~
-        scale_y_continuous(
-          breaks = seq(0, 16, 4),
-          limits = c(0, 16),
+          breaks = seq(0, 24, 6),
+          limits = c(0, 24),
           expand = expansion(mult = c(4e-3, 0.05))
         ),
       nproc == "nthreads = 0" ~
         scale_y_continuous(
-          breaks = seq(0, 4, 1),
-          limits = c(0, 4),
+          breaks = seq(0, 1, 0.2),
+          limits = c(0, 1),
+          expand = expansion(mult = c(4e-3, 0.05))
+        ),
+      TRUE ~
+        scale_y_continuous(
+          breaks = seq(0, 6, 1),
+          limits = c(0, 6),
           expand = expansion(mult = c(4e-3, 0.05))
         )
     )

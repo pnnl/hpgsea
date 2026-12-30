@@ -1,10 +1,5 @@
 library(hpgsea)
 
-# To generate the "no_SIMD" timings, comment out the "#define USE_SIMD" line in
-# src/Rcpp_functions.cpp. Then, build and install hpgsea and set USE_SIMD to
-# FALSE.
-USE_SIMD <- TRUE
-
 source("manuscript/functions/function-generate_data.R")
 source("manuscript/functions/function-create_dir.R")
 
@@ -13,7 +8,7 @@ data_dir <- create_data_dir()
 # Parameter combinations ----
 param_list <- list(
   "maxSetSize" = c(500L, 1000L),
-  "nSets" = c(2e4L, 4e4L, 6e4L)
+  "nSets" = c(5e3L, 1e4L, 1.5e4L)
 )
 
 n_genes <- 1e4L
@@ -92,8 +87,7 @@ for (nthreads in c(1L, 0L)) {
     object = time_df,
     file = file.path(
       data_dir,
-      sprintf("time_hpgsea_nthreads_%s%s.rds", nthreads,
-              ifelse(USE_SIMD, "", "_no_SIMD"))
+      sprintf("time_hpgsea_nthreads_%s.rds", nthreads)
     )
   )
 }
