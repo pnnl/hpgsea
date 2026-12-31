@@ -4,6 +4,11 @@
 // [[Rcpp::depends(BH, dqrng)]]
 #include <dqrng_generator.h>
 #include <dqrng_sample.h>
+#include <stdint.h>
+
+#ifndef UINT8_WIDTH
+#  define UINT8_WIDTH 8
+#endif
 
 dqrng::rng64_t global_rng = dqrng::generator();
 
@@ -11,7 +16,7 @@ inline bool bits_test(uint8_t *bits,
                       const uint32_t i)
 {
   uint8_t *byte = bits + (i / UINT8_WIDTH);
-  const uint8_t mask = UINT8_C(1) << (i % UINT8_WIDTH);
+  const uint8_t mask = 1 << (i % UINT8_WIDTH);
 
   if (*byte & mask) {
     return true;
