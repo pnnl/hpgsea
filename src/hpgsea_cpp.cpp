@@ -41,16 +41,17 @@
 void calc_ES_perm(SEXP n_same_sign,
                   SEXP n_as_extreme,
                   SEXP sum_ES_perm,
-                  const int nperm,
+                  const SEXP Rnperm,
                   const SEXP ES_dbl,
                   const SEXP ES_end,
                   const SEXP y_dbl,
-                  const int max_size,
+                  const SEXP Rmax_size,
                   const SEXP Rsum_ranks,
                   const SEXP unique_m,
                   const SEXP unique_w,
                   const SEXP Rnthreads)
 {
+  const int nperm = INTEGER(Rnperm)[0];
   const int n_towers = nperm / NPERM_PER_TOWER;
   const int nthreads = get_nthreads(Rnthreads, n_towers);
 
@@ -60,6 +61,7 @@ void calc_ES_perm(SEXP n_same_sign,
   const double *pES_dbl = REAL(ES_dbl);
   const int *pES_end = INTEGER(ES_end);
   const double *py_dbl = REAL(y_dbl);
+  const int max_size = INTEGER(Rmax_size)[0];
   const float sum_ranks = (float) REAL(Rsum_ranks)[0];
   const int *punique_m = INTEGER(unique_m);
   const int *punique_w = INTEGER(unique_w);
@@ -316,11 +318,11 @@ void calc_ES_perm(SEXP n_same_sign,
 void calc_ES_perm_dir(SEXP n_same_sign,
                       SEXP n_as_extreme,
                       SEXP sum_ES_perm,
-                      const int nperm,
+                      const SEXP Rnperm,
                       const SEXP ES_dbl,
                       const SEXP ES_end,
                       const SEXP y_dbl,
-                      const int max_size,
+                      const SEXP Rmax_size,
                       const SEXP Rsum_ranks,
                       const SEXP unique_m_up,
                       const SEXP unique_w_up,
@@ -330,6 +332,7 @@ void calc_ES_perm_dir(SEXP n_same_sign,
                       SEXP map_unique_to_pairs_down,
                       const SEXP Rnthreads)
 {
+  const int nperm = INTEGER(Rnperm)[0];
   const int n_towers = nperm / NPERM_PER_TOWER;
   const int nthreads = get_nthreads(Rnthreads, n_towers);
 
@@ -339,6 +342,7 @@ void calc_ES_perm_dir(SEXP n_same_sign,
   const double *pES_dbl = REAL(ES_dbl);
   const int *pES_end = INTEGER(ES_end);
   const double *py_dbl = REAL(y_dbl);
+  const int max_size = INTEGER(Rmax_size)[0];
   const float sum_ranks = (float) REAL(Rsum_ranks)[0];
   int *punique_m_up = INTEGER(unique_m_up);
   int *punique_w_up = INTEGER(unique_w_up);
@@ -670,9 +674,22 @@ inline void calc_ES_perm_internal(dqrng::random_64bit_generator &rng,
                                   const int *punique_m,
                                   const float *pinv_w)
 {
+  const int n_bytes = n_genes / UINT8_WIDTH + 1;
+  std::vector<uint8_t> bits(n_bytes);
+  uint8_t *pbits = &bits[0];
+
+  // Faster than std::vector in this particular case
+  uint32_t *prandom_indices = (uint32_t *)R_Calloc(max_size, uint32_t);
+
   for (int b = 0; b < nperm_per_block; ++b) {
-    std::vector<uint32_t> random_indices = sample_no_replace(rng, n_genes, max_size);
-    const uint32_t *prandom_indices = &random_indices[0];
+    sample_no_replace(
+      prandom_indices,
+      rng,
+      pbits,
+      n_bytes,
+      n_genes,
+      max_size
+    );
 
     int perm_idx = b;
     int start = 0;
@@ -698,6 +715,8 @@ inline void calc_ES_perm_internal(dqrng::random_64bit_generator &rng,
       pES_perm_vec[perm_idx] = (sum_ry / sum_y) + delta_ranks * pinv_w[s];
     }
   }
+
+  R_Free(prandom_indices);
 }
 
 // Calculate permutation ES for directional gene sets
@@ -720,9 +739,21 @@ inline void calc_ES_perm_dir_internal(dqrng::random_64bit_generator &rng,
                                       const PairMap *ppair_map) {
   int perm_idx = 0;
 
+  const int n_bytes = n_genes / UINT8_WIDTH + 1;
+  std::vector<uint8_t> bits(n_bytes);
+  uint8_t *pbits = &bits[0];
+
+  uint32_t *prandom_indices = (uint32_t *)R_Calloc(max_size, uint32_t);
+
   for (int b = 0; b < nperm_per_block; ++b) {
-    std::vector<uint32_t> random_indices = sample_no_replace(rng, n_genes, max_size);
-    const uint32_t *prandom_indices = &random_indices[0];
+    sample_no_replace(
+      prandom_indices,
+      rng,
+      pbits,
+      n_bytes,
+      n_genes,
+      max_size
+    );
 
     // Up-regulated genes ====
     perm_idx = b;
@@ -777,6 +808,8 @@ inline void calc_ES_perm_dir_internal(dqrng::random_64bit_generator &rng,
         (sum_ry / sum_y) + delta_ranks * pinv_w_down[i_down];
     }
   }
+
+  R_Free(prandom_indices);
 
   perm_idx = 0;
 

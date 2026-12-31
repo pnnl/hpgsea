@@ -143,7 +143,7 @@ system.time({
 ```
 
     ##    user  system elapsed 
-    ##   3.632   0.006   3.566
+    ##   3.478   0.004   3.406
 
 ``` r
 str(res)
@@ -177,7 +177,7 @@ print(sessionInfo(), locale = FALSE, tzone = FALSE)
     ## [1] stats     graphics  grDevices utils     datasets  methods   base     
     ## 
     ## other attached packages:
-    ## [1] hpgsea_0.1.0.9041
+    ## [1] hpgsea_0.1.0.9042
     ## 
     ## loaded via a namespace (and not attached):
     ##  [1] digest_0.6.39       dqrng_0.4.1         collapse_2.1.9     

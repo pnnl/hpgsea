@@ -11,39 +11,39 @@ Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
 // calc_ES_perm
-void calc_ES_perm(SEXP n_same_sign, SEXP n_as_extreme, SEXP sum_ES_perm, const int nperm, const SEXP ES_dbl, const SEXP ES_end, const SEXP y_dbl, const int max_size, const SEXP Rsum_ranks, const SEXP unique_m, const SEXP unique_w, const SEXP Rnthreads);
-RcppExport SEXP _hpgsea_calc_ES_perm(SEXP n_same_signSEXP, SEXP n_as_extremeSEXP, SEXP sum_ES_permSEXP, SEXP npermSEXP, SEXP ES_dblSEXP, SEXP ES_endSEXP, SEXP y_dblSEXP, SEXP max_sizeSEXP, SEXP Rsum_ranksSEXP, SEXP unique_mSEXP, SEXP unique_wSEXP, SEXP RnthreadsSEXP) {
+void calc_ES_perm(SEXP n_same_sign, SEXP n_as_extreme, SEXP sum_ES_perm, const SEXP Rnperm, const SEXP ES_dbl, const SEXP ES_end, const SEXP y_dbl, const SEXP Rmax_size, const SEXP Rsum_ranks, const SEXP unique_m, const SEXP unique_w, const SEXP Rnthreads);
+RcppExport SEXP _hpgsea_calc_ES_perm(SEXP n_same_signSEXP, SEXP n_as_extremeSEXP, SEXP sum_ES_permSEXP, SEXP RnpermSEXP, SEXP ES_dblSEXP, SEXP ES_endSEXP, SEXP y_dblSEXP, SEXP Rmax_sizeSEXP, SEXP Rsum_ranksSEXP, SEXP unique_mSEXP, SEXP unique_wSEXP, SEXP RnthreadsSEXP) {
 BEGIN_RCPP
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< SEXP >::type n_same_sign(n_same_signSEXP);
     Rcpp::traits::input_parameter< SEXP >::type n_as_extreme(n_as_extremeSEXP);
     Rcpp::traits::input_parameter< SEXP >::type sum_ES_perm(sum_ES_permSEXP);
-    Rcpp::traits::input_parameter< const int >::type nperm(npermSEXP);
+    Rcpp::traits::input_parameter< const SEXP >::type Rnperm(RnpermSEXP);
     Rcpp::traits::input_parameter< const SEXP >::type ES_dbl(ES_dblSEXP);
     Rcpp::traits::input_parameter< const SEXP >::type ES_end(ES_endSEXP);
     Rcpp::traits::input_parameter< const SEXP >::type y_dbl(y_dblSEXP);
-    Rcpp::traits::input_parameter< const int >::type max_size(max_sizeSEXP);
+    Rcpp::traits::input_parameter< const SEXP >::type Rmax_size(Rmax_sizeSEXP);
     Rcpp::traits::input_parameter< const SEXP >::type Rsum_ranks(Rsum_ranksSEXP);
     Rcpp::traits::input_parameter< const SEXP >::type unique_m(unique_mSEXP);
     Rcpp::traits::input_parameter< const SEXP >::type unique_w(unique_wSEXP);
     Rcpp::traits::input_parameter< const SEXP >::type Rnthreads(RnthreadsSEXP);
-    calc_ES_perm(n_same_sign, n_as_extreme, sum_ES_perm, nperm, ES_dbl, ES_end, y_dbl, max_size, Rsum_ranks, unique_m, unique_w, Rnthreads);
+    calc_ES_perm(n_same_sign, n_as_extreme, sum_ES_perm, Rnperm, ES_dbl, ES_end, y_dbl, Rmax_size, Rsum_ranks, unique_m, unique_w, Rnthreads);
     return R_NilValue;
 END_RCPP
 }
 // calc_ES_perm_dir
-void calc_ES_perm_dir(SEXP n_same_sign, SEXP n_as_extreme, SEXP sum_ES_perm, const int nperm, const SEXP ES_dbl, const SEXP ES_end, const SEXP y_dbl, const int max_size, const SEXP Rsum_ranks, const SEXP unique_m_up, const SEXP unique_w_up, const SEXP unique_m_down, const SEXP unique_w_down, SEXP map_unique_to_pairs_up, SEXP map_unique_to_pairs_down, const SEXP Rnthreads);
-RcppExport SEXP _hpgsea_calc_ES_perm_dir(SEXP n_same_signSEXP, SEXP n_as_extremeSEXP, SEXP sum_ES_permSEXP, SEXP npermSEXP, SEXP ES_dblSEXP, SEXP ES_endSEXP, SEXP y_dblSEXP, SEXP max_sizeSEXP, SEXP Rsum_ranksSEXP, SEXP unique_m_upSEXP, SEXP unique_w_upSEXP, SEXP unique_m_downSEXP, SEXP unique_w_downSEXP, SEXP map_unique_to_pairs_upSEXP, SEXP map_unique_to_pairs_downSEXP, SEXP RnthreadsSEXP) {
+void calc_ES_perm_dir(SEXP n_same_sign, SEXP n_as_extreme, SEXP sum_ES_perm, const SEXP Rnperm, const SEXP ES_dbl, const SEXP ES_end, const SEXP y_dbl, const SEXP Rmax_size, const SEXP Rsum_ranks, const SEXP unique_m_up, const SEXP unique_w_up, const SEXP unique_m_down, const SEXP unique_w_down, SEXP map_unique_to_pairs_up, SEXP map_unique_to_pairs_down, const SEXP Rnthreads);
+RcppExport SEXP _hpgsea_calc_ES_perm_dir(SEXP n_same_signSEXP, SEXP n_as_extremeSEXP, SEXP sum_ES_permSEXP, SEXP RnpermSEXP, SEXP ES_dblSEXP, SEXP ES_endSEXP, SEXP y_dblSEXP, SEXP Rmax_sizeSEXP, SEXP Rsum_ranksSEXP, SEXP unique_m_upSEXP, SEXP unique_w_upSEXP, SEXP unique_m_downSEXP, SEXP unique_w_downSEXP, SEXP map_unique_to_pairs_upSEXP, SEXP map_unique_to_pairs_downSEXP, SEXP RnthreadsSEXP) {
 BEGIN_RCPP
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< SEXP >::type n_same_sign(n_same_signSEXP);
     Rcpp::traits::input_parameter< SEXP >::type n_as_extreme(n_as_extremeSEXP);
     Rcpp::traits::input_parameter< SEXP >::type sum_ES_perm(sum_ES_permSEXP);
-    Rcpp::traits::input_parameter< const int >::type nperm(npermSEXP);
+    Rcpp::traits::input_parameter< const SEXP >::type Rnperm(RnpermSEXP);
     Rcpp::traits::input_parameter< const SEXP >::type ES_dbl(ES_dblSEXP);
     Rcpp::traits::input_parameter< const SEXP >::type ES_end(ES_endSEXP);
     Rcpp::traits::input_parameter< const SEXP >::type y_dbl(y_dblSEXP);
-    Rcpp::traits::input_parameter< const int >::type max_size(max_sizeSEXP);
+    Rcpp::traits::input_parameter< const SEXP >::type Rmax_size(Rmax_sizeSEXP);
     Rcpp::traits::input_parameter< const SEXP >::type Rsum_ranks(Rsum_ranksSEXP);
     Rcpp::traits::input_parameter< const SEXP >::type unique_m_up(unique_m_upSEXP);
     Rcpp::traits::input_parameter< const SEXP >::type unique_w_up(unique_w_upSEXP);
@@ -52,7 +52,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< SEXP >::type map_unique_to_pairs_up(map_unique_to_pairs_upSEXP);
     Rcpp::traits::input_parameter< SEXP >::type map_unique_to_pairs_down(map_unique_to_pairs_downSEXP);
     Rcpp::traits::input_parameter< const SEXP >::type Rnthreads(RnthreadsSEXP);
-    calc_ES_perm_dir(n_same_sign, n_as_extreme, sum_ES_perm, nperm, ES_dbl, ES_end, y_dbl, max_size, Rsum_ranks, unique_m_up, unique_w_up, unique_m_down, unique_w_down, map_unique_to_pairs_up, map_unique_to_pairs_down, Rnthreads);
+    calc_ES_perm_dir(n_same_sign, n_as_extreme, sum_ES_perm, Rnperm, ES_dbl, ES_end, y_dbl, Rmax_size, Rsum_ranks, unique_m_up, unique_w_up, unique_m_down, unique_w_down, map_unique_to_pairs_up, map_unique_to_pairs_down, Rnthreads);
     return R_NilValue;
 END_RCPP
 }
