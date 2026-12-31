@@ -1,33 +1,21 @@
 utils::globalVariables(
   c(
     "adj_p_value",
-    "directional_sets",
     "ES",
-    "ES_d",
     "ES_end",
-    "ES_u",
     "map_unique_to_pairs_down",
     "map_unique_to_pairs_up",
-    "max_size",
     "n_as_extreme",
     "n_same_sign",
-    "n_sets",
     "NES",
     "p_value",
-    "r",
-    "set_indices",
-    "set_indices_down",
-    "set_size",
-    "sets",
+    "row_order",
     "sum_ES_perm",
-    "sum_ranks",
-    "unique_genes",
     "unique_m",
     "unique_m_down",
     "unique_m_up",
     "unique_w",
     "unique_w_down",
-    "unique_w_up",
-    "y"
+    "unique_w_up"
   )
 )
