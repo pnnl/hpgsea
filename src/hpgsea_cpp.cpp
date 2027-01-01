@@ -824,7 +824,130 @@ inline void calc_ES_perm_dir_internal(dqrng::random_64bit_generator &rng,
   }
 }
 
-// Update components for P-values and NES
+// Update components for P-values and NES. The non-SIMD version may be faster
+// when there are fewer gene sets, but it is included for comparison purposes
+// only.
+#ifdef USE_SIMD
+
+inline void update_n_as_extreme(int *pn_as_extreme,
+                                PermStats *pperm_stats,
+                                float *pES_perm_vec,
+                                const float *pES,
+                                const ESBounds *pES_bounds,
+                                const int n_sizes,
+                                const int nperm_per_block) {
+  for (int s = 0; s < n_sizes; ++s) {
+    const int block_start = nperm_per_block * s;
+
+    // Partition permutation ES by sign and update the sums ====
+    int first_positive_perm = block_start;
+    float sum_negative_perm = 0.0f;
+    float sum_positive_perm = 0.0f;
+
+    for (int k = 0; k < nperm_per_block; ++k) {
+      const float ES_perm_k = pES_perm_vec[block_start + k];
+
+      if (ES_perm_k < 0.0f) {
+        pES_perm_vec[block_start + k] = pES_perm_vec[first_positive_perm];
+        pES_perm_vec[first_positive_perm] = ES_perm_k;
+
+        sum_negative_perm += ES_perm_k;
+        ++first_positive_perm;
+      } else {
+        sum_positive_perm += ES_perm_k;
+      }
+    }
+
+    pperm_stats[s].n_negative += (first_positive_perm - block_start);
+    pperm_stats[s].sum_negative += sum_negative_perm;
+    pperm_stats[s].sum_positive += sum_positive_perm;
+
+    // Comparisons ====
+    int i_neg = pES_bounds[s].start;
+    int i_pos = pES_bounds[s].first_positive;
+    int remainder_neg = i_pos - i_neg;
+    int remainder_pos = pES_bounds[s].end - i_pos;
+    const int perm_end = block_start + nperm_per_block;
+
+    // Negative ----
+    while (remainder_neg >= 8) {
+      for (int b = block_start; b < first_positive_perm; ++b) {
+        for (int k = 0; k < 8; ++k) {
+          pn_as_extreme[i_neg + k] += pES_perm_vec[b] <= pES[i_neg + k];
+        }
+      }
+      i_neg += 8;
+      remainder_neg -= 8;
+    }
+
+    if (remainder_neg >= 4) {
+      for (int b = block_start; b < first_positive_perm; ++b) {
+        for (int k = 0; k < 4; ++k) {
+          pn_as_extreme[i_neg + k] += pES_perm_vec[b] <= pES[i_neg + k];
+        }
+      }
+      i_neg += 4;
+      remainder_neg -= 4;
+    }
+
+    if (remainder_neg >= 2) {
+      for (int b = block_start; b < first_positive_perm; ++b) {
+        for (int k = 0; k < 2; ++k) {
+          pn_as_extreme[i_neg + k] += pES_perm_vec[b] <= pES[i_neg + k];
+        }
+      }
+      i_neg += 2;
+      remainder_neg -= 2;
+    }
+
+    if (remainder_neg == 1) {
+      for (int b = block_start; b < first_positive_perm; ++b) {
+        pn_as_extreme[i_neg] += pES_perm_vec[b] <= pES[i_neg];
+      }
+    }
+
+    // Positive ----
+    while (remainder_pos >= 8) {
+      for (int b = first_positive_perm; b < perm_end; ++b) {
+        for (int k = 0; k < 8; ++k) {
+          pn_as_extreme[i_pos + k] += pES_perm_vec[b] >= pES[i_pos + k];
+        }
+      }
+      i_pos += 8;
+      remainder_pos -= 8;
+    }
+
+    if (remainder_pos >= 4) {
+      for (int b = first_positive_perm; b < perm_end; ++b) {
+        for (int k = 0; k < 4; ++k) {
+          pn_as_extreme[i_pos + k] += pES_perm_vec[b] >= pES[i_pos + k];
+        }
+      }
+      i_pos += 4;
+      remainder_pos -= 4;
+    }
+
+    if (remainder_pos >= 2) {
+      for (int b = first_positive_perm; b < perm_end; ++b) {
+        for (int k = 0; k < 2; ++k) {
+          pn_as_extreme[i_pos + k] += pES_perm_vec[b] >= pES[i_pos + k];
+        }
+      }
+      i_pos += 2;
+      remainder_pos -= 2;
+    }
+
+    if (remainder_pos == 1) {
+      for (int b = first_positive_perm; b < perm_end; ++b) {
+        pn_as_extreme[i_pos] += pES_perm_vec[b] >= pES[i_pos];
+      }
+    }
+
+  }
+}
+
+#else
+
 inline void update_n_as_extreme(int *pn_as_extreme,
                                 PermStats *pperm_stats,
                                 float *pES_perm_vec,
@@ -877,6 +1000,8 @@ inline void update_n_as_extreme(int *pn_as_extreme,
     }
   }
 }
+
+#endif
 
 void combine_thread_results(const int nthreads,
                             const int n_sets,

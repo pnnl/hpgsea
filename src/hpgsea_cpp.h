@@ -21,6 +21,8 @@
 #define NBLOCKS_PER_TOWER (NPERM_PER_TOWER / NPERM_PER_BLOCK)
 #define TOWERS_PER_THREAD 5
 
+#define USE_SIMD
+
 /* Structs ------------------------------------------------------------------ */
 
 // For a given set size, defines the index of the first ES, the index of the

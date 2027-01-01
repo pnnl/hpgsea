@@ -1,3 +1,7 @@
+# To generate the "no_SIMD" timings, comment out "#define USE_SIMD" in
+# src/hpgsea_cpp.h.
+USE_SIMD <- TRUE
+
 library(hpgsea)
 
 source("manuscript/functions/function-generate_data.R")
@@ -87,7 +91,8 @@ for (nthreads in c(1L, 0L)) {
     object = time_df,
     file = file.path(
       data_dir,
-      sprintf("time_hpgsea_nthreads_%s.rds", nthreads)
+      sprintf("time_hpgsea_nthreads_%s%s.rds", nthreads,
+              ifelse(USE_SIMD, "", "_no_SIMD"))
     )
   )
 }
