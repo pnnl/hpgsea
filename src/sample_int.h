@@ -3,7 +3,6 @@
 
 // [[Rcpp::depends(BH, dqrng)]]
 #include <dqrng_generator.h>
-#include <dqrng_sample.h>
 #include <stdint.h>
 
 #ifndef UINT8_WIDTH
