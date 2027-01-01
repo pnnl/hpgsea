@@ -9,8 +9,6 @@
 #  define UINT8_WIDTH 8
 #endif
 
-dqrng::rng64_t global_rng = dqrng::generator();
-
 inline bool bits_test(uint8_t *bits,
                       const uint32_t i)
 {

@@ -107,8 +107,8 @@ void calc_ES_perm(SEXP n_same_sign,
   std::vector<int> n_as_extreme_threads(n_sets * nthreads);
   int *pn_as_extreme_threads = &n_as_extreme_threads[0];
 
-  uint64_t _seed = dqrng::get_seed_from_r();
-  global_rng->seed(_seed);
+  uint64_t seed = dqrng::get_seed_from_r();
+  auto rng = dqrng::generator(seed);
 
   // I create hypertowers (collections of towers) because
   // Rcpp::checkUserInterrupt() must be called outside of the OpenMP for loop.
@@ -123,7 +123,7 @@ void calc_ES_perm(SEXP n_same_sign,
 
     #pragma omp parallel for num_threads(nthreads)
     for (int tower_id = 0; tower_id < hypertower_size; ++tower_id) {
-      auto rng_tower = global_rng->clone(hypertower_start + tower_id);
+      auto rng_tower = rng->clone(hypertower_start + tower_id);
       const int thread_id = GET_THREAD_ID();
 
       // Pointers to thread-safe chunks of data
@@ -166,7 +166,7 @@ void calc_ES_perm(SEXP n_same_sign,
   // Partial hypertower (the complete towers only)
   #pragma omp parallel for num_threads(nthreads)
   for (int tower_id = 0; tower_id < towers_remaining; ++tower_id) {
-    auto rng_tower = global_rng->clone(hypertower_start + tower_id);
+    auto rng_tower = rng->clone(hypertower_start + tower_id);
     const int thread_id = GET_THREAD_ID();
 
     // Pointers to thread-safe chunks of data
@@ -205,7 +205,7 @@ void calc_ES_perm(SEXP n_same_sign,
   // The last tower may be partially filled. The individual blocks in the tower
   // may be complete, or the first block may be a partial one.
   if (nperm_remaining != 0) {
-    auto rng_partial_tower = global_rng->clone(n_towers);
+    auto rng_partial_tower = rng->clone(n_towers);
 
     const int nperm_in_partial_block = nperm_remaining % NPERM_PER_BLOCK;
 
@@ -417,8 +417,8 @@ void calc_ES_perm_dir(SEXP n_same_sign,
   std::vector<int> n_as_extreme_threads(n_sets * nthreads);
   int *pn_as_extreme_threads = &n_as_extreme_threads[0];
 
-  uint64_t _seed = dqrng::get_seed_from_r();
-  global_rng->seed(_seed);
+  uint64_t seed = dqrng::get_seed_from_r();
+  auto rng = dqrng::generator(seed);
 
   // I create hypertowers (collections of towers) because
   // Rcpp::checkUserInterrupt() must be called outside of the OpenMP for loop.
@@ -433,7 +433,7 @@ void calc_ES_perm_dir(SEXP n_same_sign,
 
     #pragma omp parallel for num_threads(nthreads)
     for (int tower_id = 0; tower_id < hypertower_size; ++tower_id) {
-      auto rng_tower = global_rng->clone(hypertower_start + tower_id);
+      auto rng_tower = rng->clone(hypertower_start + tower_id);
       const int thread_id = GET_THREAD_ID();
 
       float *pES_perm_vec_tower = pES_perm_vec + n_pairs * NPERM_PER_BLOCK * thread_id;
@@ -484,7 +484,7 @@ void calc_ES_perm_dir(SEXP n_same_sign,
   // Partial hypertower (the complete towers only)
   #pragma omp parallel for num_threads(nthreads)
   for (int tower_id = 0; tower_id < towers_remaining; ++tower_id) {
-    auto rng_tower = global_rng->clone(hypertower_start + tower_id);
+    auto rng_tower = rng->clone(hypertower_start + tower_id);
     const int thread_id = GET_THREAD_ID();
 
     float *pES_perm_vec_tower = pES_perm_vec + n_pairs * NPERM_PER_BLOCK * thread_id;
@@ -531,7 +531,7 @@ void calc_ES_perm_dir(SEXP n_same_sign,
   // The last tower may be partially filled. The individual blocks in the tower
   // may be complete, or the first block may be a partial one.
   if (nperm_remaining != 0) {
-    auto rng_partial_tower = global_rng->clone(n_towers);
+    auto rng_partial_tower = rng->clone(n_towers);
 
     const int nperm_in_partial_block = nperm_remaining % NPERM_PER_BLOCK;
 
