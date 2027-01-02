@@ -107,29 +107,27 @@ void calc_ES_perm(SEXP n_same_sign,
   std::vector<int> n_as_extreme_threads(n_sets * nthreads);
   int *pn_as_extreme_threads = &n_as_extreme_threads[0];
 
-  uint64_t _seed = dqrng::get_seed_from_r();
-  global_rng->seed(_seed);
+  uint64_t seed = dqrng::get_seed_from_r();
+  auto rng = dqrng::generator(seed);
 
   // I create hypertowers (collections of towers) because
   // Rcpp::checkUserInterrupt() must be called outside of the OpenMP for loop.
-  const int hypertower_size = nthreads * TOWERS_PER_THREAD;
-
   int hypertower_start = 0;
   int towers_remaining = n_towers;
 
   // Complete hypertowers
-  while (towers_remaining >= hypertower_size) {
+  while (towers_remaining >= nthreads) {
     Rcpp::checkUserInterrupt();
 
     #pragma omp parallel for num_threads(nthreads)
-    for (int tower_id = 0; tower_id < hypertower_size; ++tower_id) {
-      auto rng_tower = global_rng->clone(hypertower_start + tower_id);
-      const int thread_id = GET_THREAD_ID();
+    for (int tower_id = 0; tower_id < nthreads; ++tower_id) {
+      auto rng_tower = rng->clone(hypertower_start + tower_id);
+      const int tid = GET_THREAD_ID();
 
       // Pointers to thread-safe chunks of data
-      float *pES_perm_vec_tower = pES_perm_vec + n_sizes * NPERM_PER_BLOCK * thread_id;
-      int *pn_as_extreme_tower = pn_as_extreme_threads + n_sets * thread_id;
-      PermStats *pperm_stats_tower = pperm_stats + n_sizes * thread_id;
+      float *pES_perm_vec_tower = pES_perm_vec + n_sizes * NPERM_PER_BLOCK * tid;
+      int *pn_as_extreme_tower = pn_as_extreme_threads + n_sets * tid;
+      PermStats *pperm_stats_tower = pperm_stats + n_sizes * tid;
 
       for (int i = 0; i < NBLOCKS_PER_TOWER; ++i) {
         calc_ES_perm_internal(
@@ -157,22 +155,22 @@ void calc_ES_perm(SEXP n_same_sign,
       }
     }
 
-    hypertower_start += hypertower_size;
-    towers_remaining -= hypertower_size;
+    hypertower_start += nthreads;
+    towers_remaining -= nthreads;
   }
 
   Rcpp::checkUserInterrupt();
 
   // Partial hypertower (the complete towers only)
-  #pragma omp parallel for num_threads(nthreads)
+  #pragma omp parallel for num_threads(towers_remaining)
   for (int tower_id = 0; tower_id < towers_remaining; ++tower_id) {
-    auto rng_tower = global_rng->clone(hypertower_start + tower_id);
-    const int thread_id = GET_THREAD_ID();
+    auto rng_tower = rng->clone(hypertower_start + tower_id);
+    const int tid = GET_THREAD_ID();
 
     // Pointers to thread-safe chunks of data
-    float *pES_perm_vec_tower = pES_perm_vec + n_sizes * NPERM_PER_BLOCK * thread_id;
-    int *pn_as_extreme_tower = pn_as_extreme_threads + n_sets * thread_id;
-    PermStats *pperm_stats_tower = pperm_stats + n_sizes * thread_id;
+    float *pES_perm_vec_tower = pES_perm_vec + n_sizes * NPERM_PER_BLOCK * tid;
+    int *pn_as_extreme_tower = pn_as_extreme_threads + n_sets * tid;
+    PermStats *pperm_stats_tower = pperm_stats + n_sizes * tid;
 
     for (int i = 0; i < NBLOCKS_PER_TOWER; ++i) {
       calc_ES_perm_internal(
@@ -205,7 +203,7 @@ void calc_ES_perm(SEXP n_same_sign,
   // The last tower may be partially filled. The individual blocks in the tower
   // may be complete, or the first block may be a partial one.
   if (nperm_remaining != 0) {
-    auto rng_partial_tower = global_rng->clone(n_towers);
+    auto rng_partial_tower = rng->clone(n_towers);
 
     const int nperm_in_partial_block = nperm_remaining % NPERM_PER_BLOCK;
 
@@ -417,30 +415,28 @@ void calc_ES_perm_dir(SEXP n_same_sign,
   std::vector<int> n_as_extreme_threads(n_sets * nthreads);
   int *pn_as_extreme_threads = &n_as_extreme_threads[0];
 
-  uint64_t _seed = dqrng::get_seed_from_r();
-  global_rng->seed(_seed);
+  uint64_t seed = dqrng::get_seed_from_r();
+  auto rng = dqrng::generator(seed);
 
   // I create hypertowers (collections of towers) because
   // Rcpp::checkUserInterrupt() must be called outside of the OpenMP for loop.
-  const int hypertower_size = nthreads * TOWERS_PER_THREAD;
-
   int hypertower_start = 0;
   int towers_remaining = n_towers;
 
   // Complete hypertowers
-  while (towers_remaining >= hypertower_size) {
+  while (towers_remaining >= nthreads) {
     Rcpp::checkUserInterrupt();
 
     #pragma omp parallel for num_threads(nthreads)
-    for (int tower_id = 0; tower_id < hypertower_size; ++tower_id) {
-      auto rng_tower = global_rng->clone(hypertower_start + tower_id);
-      const int thread_id = GET_THREAD_ID();
+    for (int tower_id = 0; tower_id < nthreads; ++tower_id) {
+      auto rng_tower = rng->clone(hypertower_start + tower_id);
+      const int tid = GET_THREAD_ID();
 
-      float *pES_perm_vec_tower = pES_perm_vec + n_pairs * NPERM_PER_BLOCK * thread_id;
-      float *pES_perm_down_tower = pES_perm_down + n_sizes_down * NPERM_PER_BLOCK * thread_id;
-      float *pES_perm_up_tower = pES_perm_up + n_sizes_up * NPERM_PER_BLOCK * thread_id;
-      int *pn_as_extreme_tower = pn_as_extreme_threads + n_sets * thread_id;
-      PermStats *pperm_stats_tower = pperm_stats + n_pairs * thread_id;
+      float *pES_perm_vec_tower = pES_perm_vec + n_pairs * NPERM_PER_BLOCK * tid;
+      float *pES_perm_down_tower = pES_perm_down + n_sizes_down * NPERM_PER_BLOCK * tid;
+      float *pES_perm_up_tower = pES_perm_up + n_sizes_up * NPERM_PER_BLOCK * tid;
+      int *pn_as_extreme_tower = pn_as_extreme_threads + n_sets * tid;
+      PermStats *pperm_stats_tower = pperm_stats + n_pairs * tid;
 
       for (int i = 0; i < NBLOCKS_PER_TOWER; ++i) {
         calc_ES_perm_dir_internal(
@@ -475,23 +471,23 @@ void calc_ES_perm_dir(SEXP n_same_sign,
       }
     }
 
-    hypertower_start += hypertower_size;
-    towers_remaining -= hypertower_size;
+    hypertower_start += nthreads;
+    towers_remaining -= nthreads;
   }
 
   Rcpp::checkUserInterrupt();
 
   // Partial hypertower (the complete towers only)
-  #pragma omp parallel for num_threads(nthreads)
+  #pragma omp parallel for num_threads(towers_remaining)
   for (int tower_id = 0; tower_id < towers_remaining; ++tower_id) {
-    auto rng_tower = global_rng->clone(hypertower_start + tower_id);
-    const int thread_id = GET_THREAD_ID();
+    auto rng_tower = rng->clone(hypertower_start + tower_id);
+    const int tid = GET_THREAD_ID();
 
-    float *pES_perm_vec_tower = pES_perm_vec + n_pairs * NPERM_PER_BLOCK * thread_id;
-    float *pES_perm_down_tower = pES_perm_down + n_sizes_down * NPERM_PER_BLOCK * thread_id;
-    float *pES_perm_up_tower = pES_perm_up + n_sizes_up * NPERM_PER_BLOCK * thread_id;
-    int *pn_as_extreme_tower = pn_as_extreme_threads + n_sets * thread_id;
-    PermStats *pperm_stats_tower = pperm_stats + n_pairs * thread_id;
+    float *pES_perm_vec_tower = pES_perm_vec + n_pairs * NPERM_PER_BLOCK * tid;
+    float *pES_perm_down_tower = pES_perm_down + n_sizes_down * NPERM_PER_BLOCK * tid;
+    float *pES_perm_up_tower = pES_perm_up + n_sizes_up * NPERM_PER_BLOCK * tid;
+    int *pn_as_extreme_tower = pn_as_extreme_threads + n_sets * tid;
+    PermStats *pperm_stats_tower = pperm_stats + n_pairs * tid;
 
     for (int i = 0; i < NBLOCKS_PER_TOWER; ++i) {
       calc_ES_perm_dir_internal(
@@ -531,7 +527,7 @@ void calc_ES_perm_dir(SEXP n_same_sign,
   // The last tower may be partially filled. The individual blocks in the tower
   // may be complete, or the first block may be a partial one.
   if (nperm_remaining != 0) {
-    auto rng_partial_tower = global_rng->clone(n_towers);
+    auto rng_partial_tower = rng->clone(n_towers);
 
     const int nperm_in_partial_block = nperm_remaining % NPERM_PER_BLOCK;
 
@@ -824,7 +820,130 @@ inline void calc_ES_perm_dir_internal(dqrng::random_64bit_generator &rng,
   }
 }
 
-// Update components for P-values and NES
+// Update components for P-values and NES. The non-SIMD version may be faster
+// when there are fewer gene sets, but it is included for comparison purposes
+// only.
+#ifdef USE_SIMD
+
+inline void update_n_as_extreme(int *pn_as_extreme,
+                                PermStats *pperm_stats,
+                                float *pES_perm_vec,
+                                const float *pES,
+                                const ESBounds *pES_bounds,
+                                const int n_sizes,
+                                const int nperm_per_block) {
+  for (int s = 0; s < n_sizes; ++s) {
+    const int block_start = nperm_per_block * s;
+
+    // Partition permutation ES by sign and update the sums ====
+    int first_positive_perm = block_start;
+    float sum_negative_perm = 0.0f;
+    float sum_positive_perm = 0.0f;
+
+    for (int k = 0; k < nperm_per_block; ++k) {
+      const float ES_perm_k = pES_perm_vec[block_start + k];
+
+      if (ES_perm_k < 0.0f) {
+        pES_perm_vec[block_start + k] = pES_perm_vec[first_positive_perm];
+        pES_perm_vec[first_positive_perm] = ES_perm_k;
+
+        sum_negative_perm += ES_perm_k;
+        ++first_positive_perm;
+      } else {
+        sum_positive_perm += ES_perm_k;
+      }
+    }
+
+    pperm_stats[s].n_negative += (first_positive_perm - block_start);
+    pperm_stats[s].sum_negative += sum_negative_perm;
+    pperm_stats[s].sum_positive += sum_positive_perm;
+
+    // Comparisons ====
+    int i_neg = pES_bounds[s].start;
+    int i_pos = pES_bounds[s].first_positive;
+    int remainder_neg = i_pos - i_neg;
+    int remainder_pos = pES_bounds[s].end - i_pos;
+    const int perm_end = block_start + nperm_per_block;
+
+    // Negative ----
+    while (remainder_neg >= 8) {
+      for (int b = block_start; b < first_positive_perm; ++b) {
+        for (int k = 0; k < 8; ++k) {
+          pn_as_extreme[i_neg + k] += pES_perm_vec[b] <= pES[i_neg + k];
+        }
+      }
+      i_neg += 8;
+      remainder_neg -= 8;
+    }
+
+    if (remainder_neg >= 4) {
+      for (int b = block_start; b < first_positive_perm; ++b) {
+        for (int k = 0; k < 4; ++k) {
+          pn_as_extreme[i_neg + k] += pES_perm_vec[b] <= pES[i_neg + k];
+        }
+      }
+      i_neg += 4;
+      remainder_neg -= 4;
+    }
+
+    if (remainder_neg >= 2) {
+      for (int b = block_start; b < first_positive_perm; ++b) {
+        for (int k = 0; k < 2; ++k) {
+          pn_as_extreme[i_neg + k] += pES_perm_vec[b] <= pES[i_neg + k];
+        }
+      }
+      i_neg += 2;
+      remainder_neg -= 2;
+    }
+
+    if (remainder_neg == 1) {
+      for (int b = block_start; b < first_positive_perm; ++b) {
+        pn_as_extreme[i_neg] += pES_perm_vec[b] <= pES[i_neg];
+      }
+    }
+
+    // Positive ----
+    while (remainder_pos >= 8) {
+      for (int b = first_positive_perm; b < perm_end; ++b) {
+        for (int k = 0; k < 8; ++k) {
+          pn_as_extreme[i_pos + k] += pES_perm_vec[b] >= pES[i_pos + k];
+        }
+      }
+      i_pos += 8;
+      remainder_pos -= 8;
+    }
+
+    if (remainder_pos >= 4) {
+      for (int b = first_positive_perm; b < perm_end; ++b) {
+        for (int k = 0; k < 4; ++k) {
+          pn_as_extreme[i_pos + k] += pES_perm_vec[b] >= pES[i_pos + k];
+        }
+      }
+      i_pos += 4;
+      remainder_pos -= 4;
+    }
+
+    if (remainder_pos >= 2) {
+      for (int b = first_positive_perm; b < perm_end; ++b) {
+        for (int k = 0; k < 2; ++k) {
+          pn_as_extreme[i_pos + k] += pES_perm_vec[b] >= pES[i_pos + k];
+        }
+      }
+      i_pos += 2;
+      remainder_pos -= 2;
+    }
+
+    if (remainder_pos == 1) {
+      for (int b = first_positive_perm; b < perm_end; ++b) {
+        pn_as_extreme[i_pos] += pES_perm_vec[b] >= pES[i_pos];
+      }
+    }
+
+  }
+}
+
+#else
+
 inline void update_n_as_extreme(int *pn_as_extreme,
                                 PermStats *pperm_stats,
                                 float *pES_perm_vec,
@@ -877,6 +996,8 @@ inline void update_n_as_extreme(int *pn_as_extreme,
     }
   }
 }
+
+#endif
 
 void combine_thread_results(const int nthreads,
                             const int n_sets,

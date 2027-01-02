@@ -16,10 +16,13 @@
 
 // [[Rcpp::plugins(openmp)]]
 
+// Affects memory allocation. Performance tends to degrade with larger or smaller values.
 #define NPERM_PER_BLOCK 200
+// Controls the amount of work done by each thread. The RNG stream is also changed every tower.
 #define NPERM_PER_TOWER 10000
 #define NBLOCKS_PER_TOWER (NPERM_PER_TOWER / NPERM_PER_BLOCK)
-#define TOWERS_PER_THREAD 5
+
+#define USE_SIMD
 
 /* Structs ------------------------------------------------------------------ */
 
