@@ -112,24 +112,22 @@ void calc_ES_perm(SEXP n_same_sign,
 
   // I create hypertowers (collections of towers) because
   // Rcpp::checkUserInterrupt() must be called outside of the OpenMP for loop.
-  const int hypertower_size = nthreads * TOWERS_PER_THREAD;
-
   int hypertower_start = 0;
   int towers_remaining = n_towers;
 
   // Complete hypertowers
-  while (towers_remaining >= hypertower_size) {
+  while (towers_remaining >= nthreads) {
     Rcpp::checkUserInterrupt();
 
     #pragma omp parallel for num_threads(nthreads)
-    for (int tower_id = 0; tower_id < hypertower_size; ++tower_id) {
+    for (int tower_id = 0; tower_id < nthreads; ++tower_id) {
       auto rng_tower = rng->clone(hypertower_start + tower_id);
-      const int thread_id = GET_THREAD_ID();
+      const int tid = GET_THREAD_ID();
 
       // Pointers to thread-safe chunks of data
-      float *pES_perm_vec_tower = pES_perm_vec + n_sizes * NPERM_PER_BLOCK * thread_id;
-      int *pn_as_extreme_tower = pn_as_extreme_threads + n_sets * thread_id;
-      PermStats *pperm_stats_tower = pperm_stats + n_sizes * thread_id;
+      float *pES_perm_vec_tower = pES_perm_vec + n_sizes * NPERM_PER_BLOCK * tid;
+      int *pn_as_extreme_tower = pn_as_extreme_threads + n_sets * tid;
+      PermStats *pperm_stats_tower = pperm_stats + n_sizes * tid;
 
       for (int i = 0; i < NBLOCKS_PER_TOWER; ++i) {
         calc_ES_perm_internal(
@@ -157,22 +155,22 @@ void calc_ES_perm(SEXP n_same_sign,
       }
     }
 
-    hypertower_start += hypertower_size;
-    towers_remaining -= hypertower_size;
+    hypertower_start += nthreads;
+    towers_remaining -= nthreads;
   }
 
   Rcpp::checkUserInterrupt();
 
   // Partial hypertower (the complete towers only)
-  #pragma omp parallel for num_threads(nthreads)
+  #pragma omp parallel for num_threads(towers_remaining)
   for (int tower_id = 0; tower_id < towers_remaining; ++tower_id) {
     auto rng_tower = rng->clone(hypertower_start + tower_id);
-    const int thread_id = GET_THREAD_ID();
+    const int tid = GET_THREAD_ID();
 
     // Pointers to thread-safe chunks of data
-    float *pES_perm_vec_tower = pES_perm_vec + n_sizes * NPERM_PER_BLOCK * thread_id;
-    int *pn_as_extreme_tower = pn_as_extreme_threads + n_sets * thread_id;
-    PermStats *pperm_stats_tower = pperm_stats + n_sizes * thread_id;
+    float *pES_perm_vec_tower = pES_perm_vec + n_sizes * NPERM_PER_BLOCK * tid;
+    int *pn_as_extreme_tower = pn_as_extreme_threads + n_sets * tid;
+    PermStats *pperm_stats_tower = pperm_stats + n_sizes * tid;
 
     for (int i = 0; i < NBLOCKS_PER_TOWER; ++i) {
       calc_ES_perm_internal(
@@ -422,25 +420,23 @@ void calc_ES_perm_dir(SEXP n_same_sign,
 
   // I create hypertowers (collections of towers) because
   // Rcpp::checkUserInterrupt() must be called outside of the OpenMP for loop.
-  const int hypertower_size = nthreads * TOWERS_PER_THREAD;
-
   int hypertower_start = 0;
   int towers_remaining = n_towers;
 
   // Complete hypertowers
-  while (towers_remaining >= hypertower_size) {
+  while (towers_remaining >= nthreads) {
     Rcpp::checkUserInterrupt();
 
     #pragma omp parallel for num_threads(nthreads)
-    for (int tower_id = 0; tower_id < hypertower_size; ++tower_id) {
+    for (int tower_id = 0; tower_id < nthreads; ++tower_id) {
       auto rng_tower = rng->clone(hypertower_start + tower_id);
-      const int thread_id = GET_THREAD_ID();
+      const int tid = GET_THREAD_ID();
 
-      float *pES_perm_vec_tower = pES_perm_vec + n_pairs * NPERM_PER_BLOCK * thread_id;
-      float *pES_perm_down_tower = pES_perm_down + n_sizes_down * NPERM_PER_BLOCK * thread_id;
-      float *pES_perm_up_tower = pES_perm_up + n_sizes_up * NPERM_PER_BLOCK * thread_id;
-      int *pn_as_extreme_tower = pn_as_extreme_threads + n_sets * thread_id;
-      PermStats *pperm_stats_tower = pperm_stats + n_pairs * thread_id;
+      float *pES_perm_vec_tower = pES_perm_vec + n_pairs * NPERM_PER_BLOCK * tid;
+      float *pES_perm_down_tower = pES_perm_down + n_sizes_down * NPERM_PER_BLOCK * tid;
+      float *pES_perm_up_tower = pES_perm_up + n_sizes_up * NPERM_PER_BLOCK * tid;
+      int *pn_as_extreme_tower = pn_as_extreme_threads + n_sets * tid;
+      PermStats *pperm_stats_tower = pperm_stats + n_pairs * tid;
 
       for (int i = 0; i < NBLOCKS_PER_TOWER; ++i) {
         calc_ES_perm_dir_internal(
@@ -475,23 +471,23 @@ void calc_ES_perm_dir(SEXP n_same_sign,
       }
     }
 
-    hypertower_start += hypertower_size;
-    towers_remaining -= hypertower_size;
+    hypertower_start += nthreads;
+    towers_remaining -= nthreads;
   }
 
   Rcpp::checkUserInterrupt();
 
   // Partial hypertower (the complete towers only)
-  #pragma omp parallel for num_threads(nthreads)
+  #pragma omp parallel for num_threads(towers_remaining)
   for (int tower_id = 0; tower_id < towers_remaining; ++tower_id) {
     auto rng_tower = rng->clone(hypertower_start + tower_id);
-    const int thread_id = GET_THREAD_ID();
+    const int tid = GET_THREAD_ID();
 
-    float *pES_perm_vec_tower = pES_perm_vec + n_pairs * NPERM_PER_BLOCK * thread_id;
-    float *pES_perm_down_tower = pES_perm_down + n_sizes_down * NPERM_PER_BLOCK * thread_id;
-    float *pES_perm_up_tower = pES_perm_up + n_sizes_up * NPERM_PER_BLOCK * thread_id;
-    int *pn_as_extreme_tower = pn_as_extreme_threads + n_sets * thread_id;
-    PermStats *pperm_stats_tower = pperm_stats + n_pairs * thread_id;
+    float *pES_perm_vec_tower = pES_perm_vec + n_pairs * NPERM_PER_BLOCK * tid;
+    float *pES_perm_down_tower = pES_perm_down + n_sizes_down * NPERM_PER_BLOCK * tid;
+    float *pES_perm_up_tower = pES_perm_up + n_sizes_up * NPERM_PER_BLOCK * tid;
+    int *pn_as_extreme_tower = pn_as_extreme_threads + n_sets * tid;
+    PermStats *pperm_stats_tower = pperm_stats + n_pairs * tid;
 
     for (int i = 0; i < NBLOCKS_PER_TOWER; ++i) {
       calc_ES_perm_dir_internal(
